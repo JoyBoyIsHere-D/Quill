@@ -4,7 +4,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.quill.journal.backup.*
 import dev.quill.journal.data.local.*
 import dev.quill.journal.data.repository.JournalRepository
-import dev.quill.journal.transfer.DailyRecord
+import dev.quill.journal.transfer.*
+import org.json.JSONArray
 import java.io.*
 import java.security.SecureRandom
 import java.util.UUID
@@ -30,6 +31,78 @@ class RecoveryTest {
         } finally {
             db.close()
             context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun scheduledSecretIsBoundToChosenFolder() {
+        val wrapped = ScheduledSecret.wrap("synthetic-folder", password)
+        assertArrayEquals(password, ScheduledSecret.unwrap("synthetic-folder", wrapped))
+        assertThrows(Exception::class.java) { ScheduledSecret.unwrap("other", wrapped) }
+    }
+
+    @Test
+    fun convertedFileReviewAndPlaintextPreserveLocalEdits() {
+        val source = """[{"id":"055e1936-28c2-57a5-8689-043fdd1cd330","date":"2024-02-29","time":"03:47",
+            "title":"Test","body":"original","source":"DailyLife","sourceHeader":"Thu 29 Feb, 2024 3 : 47 AM",
+            "moods":null,"moodImage":null,"moodEvidence":"No icon visible","attachments":[]}]"""
+        val records = readDailyFile(source.byteInputStream())
+        val id = records.single().entry.id
+        for (bad in listOf(source + "[]", source.replace("03:47", "03:48"),
+            source.replace("\"body\":", "\"body\":\"extra\",\"body\":"))) {
+            assertThrows(Exception::class.java) { readDailyFile(bad.byteInputStream()) }
+        }
+        isolated { db ->
+            val dao = db.journal()
+            assertTrue(dao.review(records).canImport)
+            assertEquals(1, dao.importDaily(records))
+            val edit = dao.read(id).copy(body = sample.body, moods = sample.moods)
+            dao.writeDraft(edit)
+            dao.commit(edit.id)
+            dao.writeDraft(sample.copy(body = "draft-only"))
+            assertTrue(dao.review(records).exact)
+            val changed = dao.review(readDailyFile(source.replace("original", "changed").byteInputStream()))
+            assertFalse(changed.canImport)
+            assertEquals(1, changed.conflicts)
+            fun export(format: ExportFormat) = StringWriter().also { dao.exportSaved(format, it) {} }.toString()
+            val json = JSONArray(export(ExportFormat.JSON))
+            assertEquals(1, json.length())
+            val row = json.getJSONObject(0)
+            assertTrue(row.isNull("zone"))
+            assertEquals(sample.body, row.getString("body"))
+            assertEquals(2L, row.getLong("revision"))
+            assertEquals(sample.moods.last(), row.getJSONArray("moods").getString(1))
+            val text = export(ExportFormat.TXT)
+            assertTrue(text.contains(sample.body))
+            assertFalse(text.contains("draft-only") || text.contains("original"))
+        }
+    }
+
+    @Test
+    fun fullDestinationRollsBackAndCanRetry() {
+        val file = File.createTempFile("space", ".quill", context.cacheDir)
+        try {
+            isolated { source ->
+                val dao = source.journal()
+                val large = sample.copy(body = "x".repeat(256 * 1024))
+                dao.writeDraft(large)
+                val archive = Archive.create(password)
+                val preview = Preview(file, archive, archive.write(file, dao))
+                isolated { target ->
+                    val sql = target.openHelper.writableDatabase
+                    fun limit(value: Int) = target.runInTransaction(java.util.concurrent.Callable {
+                        sql.query("PRAGMA max_page_count=$value").use { it.moveToFirst(); it.getInt(0) }
+                    })
+                    limit(1)
+                    assertThrows(Exception::class.java) { target.restore(preview) }
+                    assertTrue(target.journal().countsForBackup().empty)
+                    limit(100000)
+                    target.restore(preview)
+                    assertTrue(target.journal().draft(large.id) == large)
+                }
+            }
+        } finally {
+            file.delete()
         }
     }
 

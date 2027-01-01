@@ -111,7 +111,10 @@ abstract class JournalDao {
     @Query("SELECT count(*) FROM entry") abstract fun entryCount(): Int
     @Query("SELECT count(*) FROM draft") abstract fun draftCount(): Int
     @Query("SELECT * FROM daily_origin WHERE id = :id")
-    protected abstract fun origin(id: String): DailyOrigin?
+    abstract fun origin(id: String): DailyOrigin?
+
+    @Query("SELECT * FROM entry ORDER BY day, minute, id LIMIT 32 OFFSET :offset")
+    abstract fun exportPage(offset: Int): List<Entry>
 
     // One verified source file per diary. A changed export requires reconciliation.
     @Transaction

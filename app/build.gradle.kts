@@ -13,8 +13,8 @@ android {
         applicationId = "dev.quill.journal"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
         buildConfigField("boolean", "TEST_UNLOCK_LEGACY", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

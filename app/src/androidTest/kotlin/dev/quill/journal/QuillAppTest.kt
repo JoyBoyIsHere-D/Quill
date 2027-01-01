@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import dev.quill.journal.feature.settings.BackupAction
 import dev.quill.journal.feature.settings.BackupViewModel
 import androidx.compose.ui.test.assertIsDisplayed
@@ -41,6 +43,11 @@ class QuillAppTest {
 
     private fun awaitText(text: String) {
         app.waitUntil(10000) { app.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun openDiscardDialog() {
+        app.onNodeWithText("Discard draft").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Keep draft")
     }
 
     @Test
@@ -186,7 +193,7 @@ class QuillAppTest {
         awaitText(title)
         app.onNode(hasText("Resume") and hasAnySibling(hasText(title))).performClick()
         awaitText("Save")
-        app.onNodeWithText("Discard draft").performScrollTo().performClick()
+        openDiscardDialog()
         app.onNodeWithText("Discard").performClick()
     }
 
@@ -236,7 +243,7 @@ class QuillAppTest {
         app.onNodeWithText("Edit").performClick()
         awaitText("Save")
         app.onNodeWithContentDescription("Entry text").performTextInput("altered")
-        app.onNodeWithText("Discard draft").performScrollTo().performClick()
+        openDiscardDialog()
         app.onNodeWithText("Discard").performClick()
         awaitText("Edit")
         app.onNodeWithText("Test body").assertIsDisplayed()
@@ -270,9 +277,9 @@ class QuillAppTest {
         app.onNodeWithContentDescription("Change time").performClick()
         app.onNodeWithText("Done").performClick()
         app.onNodeWithContentDescription("Entry text").performTextInput("Synthetic date test")
-        app.onNodeWithText("Discard draft").performScrollTo().performClick()
+        openDiscardDialog()
         app.onNodeWithText("Keep draft").performClick()
-        app.onNodeWithText("Discard draft").performScrollTo().performClick()
+        openDiscardDialog()
         app.onNodeWithText("Discard").performClick()
         awaitText("Calendar")
         app.onNodeWithText("15").assertIsSelected()

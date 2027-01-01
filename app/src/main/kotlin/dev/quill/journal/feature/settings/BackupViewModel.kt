@@ -12,21 +12,65 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.quill.journal.R
 import dev.quill.journal.backup.*
 import dev.quill.journal.data.preferences.BackupPreferences
+import dev.quill.journal.data.preferences.Schedule
+import dev.quill.journal.transfer.*
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-enum class BackupAction { CREATE, RESTORE, COMPARE }
+enum class BackupAction { CREATE, RESTORE, COMPARE, AUTOMATIC }
 
 @HiltViewModel
 class BackupViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val recovery: Recovery,
     private val preferences: BackupPreferences,
+    private val schedule: BackupSchedule,
+    private val portability: Portability,
 ) : ViewModel() {
     private val resolver = context.contentResolver
     val lastVerified = preferences.lastVerified.catch { emit(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val settings = preferences.schedule.catch { emit(Schedule()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Schedule())
+    val pending = preferences.restorePending.catch { emit(false) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    var review by mutableStateOf<DailyReview?>(null)
+        private set
+    var exporting by mutableStateOf<ExportFormat?>(null)
+        private set
+    private var importing = false
+
+    fun configure(change: (Schedule) -> Schedule) = runOperation {
+        schedule.configure(change)
+        message = R.string.schedule_saved
+    }
+
+    fun denied() { message = R.string.reminders_denied }
+
+    fun export(format: ExportFormat, uri: Uri?) {
+        if (busy || uri == null || uri.scheme != "content") return
+        exporting = format
+        runOperation {
+            portability.export(format, { checkNotNull(resolver.openOutputStream(uri, "w")) },
+                { checkNotNull(resolver.openInputStream(uri)) })
+            message = R.string.export_verified
+        }
+    }
+
+    fun inspect(uri: Uri?) {
+        if (busy || uri == null || uri.scheme != "content") return
+        importing = true
+        runOperation { review = portability.inspect { checkNotNull(resolver.openInputStream(uri)) } }
+    }
+
+    fun importReviewed() {
+        val ready = review ?: return
+        runOperation {
+            portability.accept(ready)
+            message = R.string.daily_added
+        }
+    }
 
     var action by mutableStateOf<BackupAction?>(null)
         private set
@@ -56,13 +100,16 @@ class BackupViewModel @Inject constructor(
         preview?.close()
         preview = null
         counts = null
+        review = null
+        importing = false
+        exporting = null
         document = null
         action = null
         message = null
     }
 
     fun cancel() {
-        if (counts == null) job?.cancel()
+        if (counts == null && review == null && action != BackupAction.AUTOMATIC) job?.cancel()
     }
 
     private fun runOperation(block: suspend () -> Unit) {
@@ -75,11 +122,18 @@ class BackupViewModel @Inject constructor(
             } catch (failure: Exception) {
                 message = when (failure) {
                     is CancellationException -> R.string.backup_cancelled
+                    is android.database.sqlite.SQLiteFullException -> R.string.backup_full
                     is JournalOccupied -> R.string.restore_occupied
                     is VerificationPending -> R.string.restore_pending
                     is UnsupportedArchive -> R.string.backup_version
                     is ArchiveTooLarge -> R.string.backup_size
                     else -> when {
+                        generateSequence(failure as Throwable) { it.cause }.any {
+                            it is android.system.ErrnoException && it.errno == android.system.OsConstants.ENOSPC
+                        } -> R.string.backup_full
+                        exporting != null -> R.string.export_error
+                        importing -> R.string.daily_error
+                        action == BackupAction.AUTOMATIC || action == null -> R.string.schedule_error
                         counts != null -> R.string.restore_failed
                         action == BackupAction.CREATE -> R.string.backup_provider_error
                         else -> R.string.backup_invalid
@@ -105,6 +159,10 @@ class BackupViewModel @Inject constructor(
             try {
                 val source = { checkNotNull(resolver.openInputStream(uri)) }
                 when (mode) {
+                    BackupAction.AUTOMATIC -> {
+                        schedule.enable(uri, password)
+                        message = R.string.automatic_enabled
+                    }
                     BackupAction.CREATE -> {
                         recovery.backup(password, {
                             // Refuse any provider returning an existing, nonempty document.
@@ -124,8 +182,10 @@ class BackupViewModel @Inject constructor(
                         counts = ready.counts
                     }
                     BackupAction.COMPARE -> {
-                        message = if (recovery.compare(password, source)) R.string.backup_matches
-                            else R.string.backup_different
+                        message = if (recovery.compare(password, source)) {
+                            preferences.markRestorePending(false)
+                            R.string.backup_matches
+                        } else R.string.backup_different
                     }
                 }
             } finally {
@@ -138,7 +198,14 @@ class BackupViewModel @Inject constructor(
     fun confirm() {
         val ready = preview ?: return
         runOperation {
-            recovery.restore(ready)
+            preferences.markRestorePending(true)
+            try {
+                recovery.restore(ready)
+            } catch (occupied: JournalOccupied) {
+                preferences.markRestorePending(false)
+                throw occupied
+            }
+            preferences.markRestorePending(false)
             message = R.string.restore_verified
         }
     }

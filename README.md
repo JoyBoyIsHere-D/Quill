@@ -61,7 +61,7 @@ The release application ID is `dev.quill.journal`. Debug builds use a separate `
 
 Quill stores entries, ordered moods and drafts in an encrypted Room database. The debug build includes a limited USB import path for a specific DailyLife export format. The desktop provisioning tools are separate from this Android project. There is no general file importer yet.
 
-In the development build, open **Settings → Backup and restore** to create an encrypted `.quill` file, compare a backup with your journal or restore to an empty installation. Keep your passphrase separate from the file. Quill cannot recover a forgotten passphrase. See the [recovery guide and archive format](BACKUP.md) before transferring a journal.
+In Quill 0.4.0, open **Settings → Backup and restore** to create an encrypted `.quill` file, compare a backup with your journal or restore to an empty installation. Keep your passphrase separate from the file. Quill cannot recover a forgotten passphrase. The same screen offers optional scheduled backups, reminders, plaintext TXT and JSON exports and review of converted DailyLife v1 files. See the [recovery guide and archive format](BACKUP.md) before transferring a journal.
 
 With **Settings → Screen lock authentication** enabled, unlock the device shortly before launching Quill. To change this setting, unlock with your device credential and try again if prompted. Quill changes how the database key is protected in Android Keystore. It leaves the device screen lock and database encryption intact. With authentication off, anyone using your unlocked device can open the journal.
 
@@ -69,4 +69,4 @@ The database stays open while the app process is running. Switching away from Qu
 
 ## Planned work
 
-The next priority is a passphrase-protected backup that can restore a journal on a different device. Later milestones cover automatic locking, favorites, tags, recoverable deletion, richer statistics and encrypted attachments. These are planned features. The current USB import cannot recover changes made in Quill.
+Later milestones cover automatic locking, favorites, tags, recoverable deletion, richer statistics and encrypted attachments. The USB import cannot recover changes made in Quill. Keep an encrypted Quill backup for recovery.

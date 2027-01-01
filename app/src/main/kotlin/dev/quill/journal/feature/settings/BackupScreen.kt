@@ -42,26 +42,42 @@ fun BackupScreen(model: BackupViewModel, close: () -> Unit) {
         model.select(BackupAction.COMPARE, it)
     }
     val time by model.lastVerified.collectAsStateWithLifecycle()
+    val pending by model.pending.collectAsStateWithLifecycle()
     val action = model.action
     val counts = model.counts
+    val review = model.review
+    val scroll = rememberScrollState()
+    LaunchedEffect(action, counts, review, model.busy, model.message) { scroll.scrollTo(0) }
     val exit = {
         if (!model.busy) {
             model.reset()
-            if (action == null) close()
+            if (action == null && review == null) close()
         }
     }
     BackHandler(onBack = exit)
     Surface(Modifier.fillMaxSize()) {
         Column(
-            Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.backup_settings), style = MaterialTheme.typography.headlineMedium)
             when {
                 model.busy -> {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(stringResource(if (counts == null) R.string.backup_busy else R.string.restore_busy))
-                    if (counts == null) TextButton(onClick = model::cancel) { Text(stringResource(R.string.cancel)) }
+                    Text(stringResource(if (counts == null) R.string.operation_busy else R.string.restore_busy))
+                    if (counts == null && review == null && action != BackupAction.AUTOMATIC) {
+                        TextButton(onClick = model::cancel) { Text(stringResource(R.string.cancel)) }
+                    }
+                }
+                review != null -> {
+                    Text(stringResource(R.string.daily_summary, review.total, review.previous, review.repeats, review.conflicts))
+                    if (review.canImport) {
+                        Text(stringResource(R.string.daily_confirm))
+                        Button(onClick = model::importReviewed) { Text(stringResource(R.string.daily_accept)) }
+                    } else {
+                        Text(stringResource(if (review.exact) R.string.daily_repeat else R.string.daily_conflict))
+                        review.firstConflict?.let { Text(stringResource(R.string.daily_first, it)) }
+                    }
                 }
                 counts != null -> {
                     Text(stringResource(R.string.restore_preview, counts.entries, counts.moods, counts.drafts, counts.origins))
@@ -69,6 +85,7 @@ fun BackupScreen(model: BackupViewModel, close: () -> Unit) {
                 }
                 action != null -> PasswordForm(action, model::submit)
                 else -> {
+                    if (pending) Text(stringResource(R.string.restore_interrupted), color = MaterialTheme.colorScheme.error)
                     model.message?.let { Text(stringResource(it), style = MaterialTheme.typography.titleMedium) }
                     val label = time?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
                     Text(if (label == null) stringResource(R.string.backup_never)
@@ -85,10 +102,12 @@ fun BackupScreen(model: BackupViewModel, close: () -> Unit) {
                     OutlinedButton(onClick = { compare.launch(arrayOf("*/*")) }) {
                         Text(stringResource(R.string.backup_compare))
                     }
+                    ScheduleControls(model)
+                    TransferControls(model)
                 }
             }
             if (!model.busy) TextButton(onClick = exit) {
-                Text(stringResource(if (action == null) R.string.done else R.string.cancel))
+                Text(stringResource(if (action == null && review == null) R.string.done else R.string.cancel))
             }
         }
     }
@@ -102,7 +121,8 @@ private fun PasswordForm(action: BackupAction, submit: (String) -> Unit) {
     LifecycleResumeEffect(Unit) {
         onPauseOrDispose { visible = false }
     }
-    val creating = action == BackupAction.CREATE
+    val creating = action == BackupAction.CREATE || action == BackupAction.AUTOMATIC
+    if (action == BackupAction.AUTOMATIC) Text(stringResource(R.string.automatic_warning))
     Text(stringResource(if (creating) R.string.backup_warning else R.string.backup_prompt))
     PasswordField(password, R.string.backup_password, visible) { password = it }
     val matches = confirmation == password
@@ -122,6 +142,7 @@ private fun PasswordForm(action: BackupAction, submit: (String) -> Unit) {
     Button(enabled = allowed, onClick = { submit(password) }) {
         Text(stringResource(when (action) {
             BackupAction.CREATE -> R.string.backup_create
+            BackupAction.AUTOMATIC -> R.string.automatic_confirm
             BackupAction.RESTORE -> R.string.backup_preview
             BackupAction.COMPARE -> R.string.backup_compare
         }))
