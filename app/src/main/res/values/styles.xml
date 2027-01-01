@@ -1,0 +1,9 @@
+<resources>
+    <color name="paper">#FAF8F1</color>
+    <color name="ink">#165C55</color>
+    <style name="Theme.Quill" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/ink</item>
+    </style>
+</resources>

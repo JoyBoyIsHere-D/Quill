@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="174dp" android:height="120dp"
+    android:viewportWidth="232" android:viewportHeight="160">
+    <path android:fillColor="#D8E9DC" android:pathData="M33,92 C22,61 48,22 93,16 C141,9 194,43 201,85 C208,127 169,147 118,146 C79,144 45,132 33,92Z" />
+    <path android:fillColor="#1B5953" android:pathData="M29,55 Q70,38 113,60 Q155,39 197,55 L206,125 Q159,115 117,135 L109,135 Q68,115 20,125Z" />
+    <path android:fillColor="#FFFEF4" android:strokeColor="#285E56" android:strokeWidth="1.6"
+        android:strokeLineJoin="round" android:pathData="M33,50 Q73,34 113,56 Q152,34 193,50 L201,119 Q158,109 113,130 Q68,109 25,119Z" />
+    <path android:fillColor="#F9F0D7" android:pathData="M113,57 Q121,52 130,50 Q121,76 120,121 L113,125Z M112,57 Q101,51 93,50 Q104,83 105,121 L112,125Z" />
+    <path android:strokeColor="#285E56" android:strokeWidth="1.5" android:strokeLineCap="round"
+        android:pathData="M113,56 V129 M29,113 Q69,102 113,125 Q159,102 197,113 M37,46 L29,113 M189,46 L197,113" />
+    <path android:strokeColor="#9CBAAA" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M46,61 Q71,56 94,67 M45,72 Q69,67 94,78 M44,83 Q68,78 93,89 M43,94 Q60,91 72,94 M131,81 Q155,69 181,74 M131,92 Q155,80 182,85 M131,103 Q155,91 183,96" />
+    <path android:fillColor="#C28149" android:pathData="M63,110 L75,112 L73,139 L67,134 L60,138Z" />
+    <path android:fillColor="#18574F" android:strokeColor="#114740" android:strokeWidth="1.5"
+        android:pathData="M132,74 L140,55 L179,12 Q186,6 192,12 Q197,16 192,23 L151,66Z" />
+    <path android:fillColor="#EAB974" android:pathData="M133,73 L140,55 L151,66Z M144,51 L147,48 L158,59 L155,62Z" />
+    <path android:strokeColor="#FFE8AE" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M169,29 L183,14 Q186,12 188,14" />
+    <path android:fillColor="#C48A4E" android:pathData="M44,15 Q44,26 54,26 Q44,26 44,37 Q44,26 34,26 Q44,26 44,15Z M213,65 Q213,75 221,75 Q213,75 213,85 Q213,75 205,75 Q213,75 213,65Z M125,19 Q125,25 131,25 Q125,25 125,31 Q125,25 119,25 Q125,25 125,19Z" />
+</vector>
