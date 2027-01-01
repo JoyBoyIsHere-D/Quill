@@ -27,6 +27,8 @@ import dev.quill.journal.feature.explore.StatsScreen
 import dev.quill.journal.feature.calendar.CalendarScreen
 import dev.quill.journal.feature.editor.EntryScreen
 import dev.quill.journal.feature.journal.JournalViewModel
+import dev.quill.journal.feature.settings.BackupScreen
+import dev.quill.journal.feature.settings.BackupViewModel
 import dev.quill.journal.feature.journal.JournalScreen
 import java.time.LocalDate
 import java.time.YearMonth
@@ -42,13 +44,17 @@ private enum class Tab(val label: Int, val icon: Int) {
 }
 
 @Composable
-fun QuillApp(mode: ThemeMode, onMode: (ThemeMode) -> Unit, errors: Flow<Unit>, journal: JournalViewModel) {
+fun QuillApp(
+    mode: ThemeMode, onMode: (ThemeMode) -> Unit, errors: Flow<Unit>,
+    journal: JournalViewModel, backup: BackupViewModel,
+) {
     val state by journal.state.collectAsStateWithLifecycle()
     var journalMonth by rememberSaveable { mutableStateOf<String?>(null) }
     val list = key(journalMonth) { rememberLazyListState() }
     val calendarScroll = rememberScrollState()
     var tab by rememberSaveable { mutableStateOf(Tab.JOURNAL) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
+    var showBackup by rememberSaveable { mutableStateOf(false) }
     // Null means follow today, including across midnight and time zone changes.
     var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val today by produceState(LocalDate.now()) {
@@ -89,6 +95,10 @@ fun QuillApp(mode: ThemeMode, onMode: (ThemeMode) -> Unit, errors: Flow<Unit>, j
                 } else CircularProgressIndicator()
             }
         }
+        return
+    }
+    if (showBackup) {
+        BackupScreen(backup) { showBackup = false }
         return
     }
     val failure = stringResource(R.string.failed)
@@ -170,6 +180,14 @@ fun QuillApp(mode: ThemeMode, onMode: (ThemeMode) -> Unit, errors: Flow<Unit>, j
             title = { Text(stringResource(R.string.settings)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    TextButton(
+                        enabled = !state.busy,
+                        onClick = {
+                            close()
+                            showBackup = true
+                        },
+                    ) { Text(stringResource(R.string.backup_settings)) }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.authentication), Modifier.weight(1f))
                         val label = stringResource(R.string.authentication)

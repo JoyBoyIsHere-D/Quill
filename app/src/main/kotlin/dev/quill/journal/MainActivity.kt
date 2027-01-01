@@ -15,12 +15,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.quill.journal.feature.journal.JournalViewModel
 import dev.quill.journal.feature.settings.AppearanceViewModel
+import dev.quill.journal.feature.settings.BackupViewModel
 import dev.quill.journal.ui.theme.QuillTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val appearance by viewModels<AppearanceViewModel>()
     private val journal by viewModels<JournalViewModel>()
+    private val backup by viewModels<BackupViewModel>()
 
     override fun onResume() {
         super.onResume()
@@ -46,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             QuillTheme(dark) {
-                QuillApp(mode, appearance::select, appearance.errors, journal)
+                QuillApp(mode, appearance::select, appearance.errors, journal, backup)
             }
         }
     }

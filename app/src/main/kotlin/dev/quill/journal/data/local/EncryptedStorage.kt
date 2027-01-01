@@ -32,6 +32,14 @@ class EncryptedStorage @Inject constructor(@ApplicationContext private val conte
 
     fun connect() = initialized
 
+    internal fun connectedDatabase(): JournalDatabase {
+        connect()
+        return database
+    }
+
+    // Never close the database supporting live Room observers.
+    internal fun reopenForVerification() = open(context, "journal.db", key.load())
+
     companion object {
         fun open(context: Context, name: String, key: ByteArray): JournalDatabase {
             System.loadLibrary("sqlcipher")

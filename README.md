@@ -9,7 +9,7 @@ Quill is an offline-first Android journal. Write and edit entries, resume drafts
 | Search | Combine a phrase, date range and mood across all saved entries. |
 | Stats | Compare years and months, then open the entries behind a month or mood. |
 
-**Use synthetic data on isolated emulators for development.** The database is encrypted. Automatic locking on backgrounding and portable backup and restore are still pending. Uninstalling Quill, clearing its storage or losing its device key can make entries unrecoverable.
+**Use synthetic data on isolated emulators for development.** The database is encrypted. Automatic locking on backgrounding is still pending. Uninstalling Quill, clearing its storage or losing its device key can make entries unrecoverable. Keep a verified backup and its passphrase safe.
 
 ## Try the editor
 
@@ -59,8 +59,14 @@ The release application ID is `dev.quill.journal`. Debug builds use a separate `
 
 ## Storage and recovery
 
-Quill 0.3.0 stores entries, ordered moods and drafts in an encrypted Room database. The debug build includes a limited USB import path for a specific DailyLife export format. The desktop provisioning tools are separate from this Android project. There is no general file importer or portable restore feature yet.
+Quill stores entries, ordered moods and drafts in an encrypted Room database. The debug build includes a limited USB import path for a specific DailyLife export format. The desktop provisioning tools are separate from this Android project. There is no general file importer yet.
+
+In the development build, open **Settings → Backup and restore** to create an encrypted `.quill` file, compare a backup with your journal or restore to an empty installation. Keep your passphrase separate from the file. Quill cannot recover a forgotten passphrase. See the [recovery guide and archive format](BACKUP.md) before transferring a journal.
 
 With **Settings → Screen lock authentication** enabled, unlock the device shortly before launching Quill. To change this setting, unlock with your device credential and try again if prompted. Quill changes how the database key is protected in Android Keystore. It leaves the device screen lock and database encryption intact. With authentication off, anyone using your unlocked device can open the journal.
 
 The database stays open while the app process is running. Switching away from Quill does not lock the journal. Keep independent copies of anything you need to recover.
+
+## Planned work
+
+The next priority is a passphrase-protected backup that can restore a journal on a different device. Later milestones cover automatic locking, favorites, tags, recoverable deletion, richer statistics and encrypted attachments. These are planned features. The current USB import cannot recover changes made in Quill.

@@ -1,6 +1,14 @@
 package dev.quill.journal
 
 import android.view.WindowManager
+import android.net.Uri
+import androidx.lifecycle.ViewModelProvider
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
+import dev.quill.journal.feature.settings.BackupAction
+import dev.quill.journal.feature.settings.BackupViewModel
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
@@ -8,8 +16,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -132,6 +139,58 @@ class QuillAppTest {
     }
 
     @Test
+    fun passphraseVisibilityAndConfirmationFollowEdits() {
+        awaitText("Journal")
+        app.onNodeWithContentDescription("Settings").performClick()
+        app.onNodeWithText("Backup and restore").performClick()
+        app.runOnIdle {
+            ViewModelProvider(app.activity)[BackupViewModel::class.java]
+                .select(BackupAction.CREATE, Uri.parse("content://synthetic/unused"))
+        }
+        val fields = app.onAllNodes(hasSetTextAction())
+        val toggle = app.onNodeWithText("Show passphrase")
+        val create = app.onNodeWithText("Create backup")
+        toggle.assertIsOff()
+        fields[0].performTextReplacement("synthetic test")
+        app.onNodeWithText("Passphrases do not match").assertDoesNotExist()
+        fields[1].performTextReplacement("synthetic Test")
+        app.onNodeWithText("Passphrases do not match").assertExists()
+        create.assertIsNotEnabled()
+        toggle.performScrollTo().performClick().assertIsOn()
+        fields[1].performTextReplacement("synthetic test")
+        app.onNodeWithText("Passphrases match").assertExists()
+        create.assertIsEnabled()
+        fields[0].performTextReplacement("short")
+        app.onNodeWithText("Passphrases do not match").assertExists()
+        fields[1].performTextReplacement("short")
+        app.onNodeWithText("Passphrases match").assertExists()
+        create.assertIsNotEnabled()
+        toggle.performScrollTo().performClick().assertIsOff()
+    }
+
+    @Test
+    fun recoverySettingsExplainEmptyRestoreAndKeepDraft() {
+        val title = "Pending " + UUID.randomUUID().toString().take(6)
+        awaitText("New entry")
+        app.onNodeWithText("New entry").performClick()
+        app.onNodeWithContentDescription("Title (optional)").performTextInput(title)
+        app.onNodeWithText("Close").performClick()
+        awaitText(title)
+        app.onNodeWithContentDescription("Settings").performClick()
+        app.onNodeWithText("Backup and restore").performClick()
+        app.onNodeWithText("Create backup").assertIsDisplayed()
+        app.onNodeWithText("Open backup to restore").performScrollTo().assertIsDisplayed()
+        app.activityRule.scenario.recreate()
+        app.onNodeWithText("Compare with journal").performScrollTo().assertIsDisplayed()
+        app.onNodeWithText("Done").performScrollTo().performClick()
+        awaitText(title)
+        app.onNode(hasText("Resume") and hasAnySibling(hasText(title))).performClick()
+        awaitText("Save")
+        app.onNodeWithText("Discard draft").performScrollTo().performClick()
+        app.onNodeWithText("Discard").performClick()
+    }
+
+    @Test
     fun appearancePersistsAcrossActivityRecreation() {
         awaitText("Journal")
         app.onNodeWithContentDescription("Settings").performClick()
@@ -163,7 +222,7 @@ class QuillAppTest {
         app.activityRule.scenario.recreate()
         app.onNodeWithText("Close").performClick()
         awaitText("Resume")
-        app.onNode(hasText("Resume") and hasAnyAncestor(hasAnyDescendant(hasText(title)))).performClick()
+        app.onNode(hasText("Resume") and hasAnySibling(hasText(title))).performClick()
         awaitText("Save")
         app.onNodeWithContentDescription("Mood 2, 😌").assertExists()
         app.onNodeWithText("Save").performClick()

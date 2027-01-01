@@ -53,6 +53,8 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.room.runtime)
     implementation(libs.sqlcipher)
+    implementation(libs.tink)
+    implementation(libs.argon2)
     ksp(libs.room.compiler)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))

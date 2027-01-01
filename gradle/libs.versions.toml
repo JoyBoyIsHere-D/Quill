@@ -31,3 +31,5 @@ compose-test = { module = "androidx.compose.ui:ui-test-junit4" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 sqlcipher = { module = "net.zetetic:sqlcipher-android", version = "4.22.0" }
+tink = { module = "com.google.crypto.tink:tink-android", version = "1.24.0" }
+argon2 = { module = "com.lambdapioneer.argon2kt:argon2kt", version = "1.6.0" }

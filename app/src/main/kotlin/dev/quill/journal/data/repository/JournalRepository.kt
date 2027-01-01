@@ -30,6 +30,12 @@ data class JournalIndex(
 class JournalRepository @Inject constructor(private val storage: EncryptedStorage) {
     private val writes = Mutex()
 
+    internal suspend fun <T> withJournal(block: (JournalDatabase) -> T): T = writes.withLock {
+        withContext(Dispatchers.IO) { block(storage.connectedDatabase()) }
+    }
+
+    internal fun reopenForVerification() = storage.reopenForVerification()
+
     fun observe(window: Browse) = flow {
         val dao = storage.connect()
         when (val explore = window.explore) {

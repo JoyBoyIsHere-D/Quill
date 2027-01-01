@@ -80,7 +80,7 @@ abstract class JournalDao {
         )
     }
 
-    @Insert protected abstract fun insertDraft(draft: Draft)
+    @Insert abstract fun insertDraft(draft: Draft)
     @Update protected abstract fun updateDraft(draft: Draft)
 
     @Transaction
@@ -91,11 +91,22 @@ abstract class JournalDao {
     @Query("DELETE FROM draft WHERE id = :id")
     abstract fun discard(id: String)
 
-    @Insert protected abstract fun insertEntry(entry: Entry)
+    @Insert abstract fun insertEntry(entry: Entry)
     @Update protected abstract fun updateEntry(entry: Entry)
-    @Insert protected abstract fun insertMoods(moods: List<Mood>)
+    @Insert abstract fun insertMoods(moods: List<Mood>)
 
-    @Insert protected abstract fun insertOrigin(origin: DailyOrigin)
+    @Insert abstract fun insertOrigin(origin: DailyOrigin)
+    @Query("SELECT count(*) FROM entry_mood") abstract fun moodCount(): Int
+
+    // Full records in canonical order. Page within one transaction, including empty sections.
+    @Query("SELECT * FROM entry WHERE id > :after ORDER BY id LIMIT 16")
+    abstract fun entriesAfter(after: String): List<Entry>
+    @Query("SELECT * FROM entry_mood WHERE entryId > :after OR (entryId = :after AND position > :position) ORDER BY entryId, position LIMIT 256")
+    abstract fun moodsAfter(after: String, position: Int): List<Mood>
+    @Query("SELECT * FROM draft WHERE id > :after ORDER BY id LIMIT 16")
+    abstract fun draftsAfter(after: String): List<Draft>
+    @Query("SELECT * FROM daily_origin WHERE id > :after ORDER BY id LIMIT 16")
+    abstract fun originsAfter(after: String): List<DailyOrigin>
     @Query("SELECT count(*) FROM daily_origin") abstract fun importedCount(): Int
     @Query("SELECT count(*) FROM entry") abstract fun entryCount(): Int
     @Query("SELECT count(*) FROM draft") abstract fun draftCount(): Int
