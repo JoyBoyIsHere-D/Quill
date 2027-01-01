@@ -16,6 +16,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import java.util.UUID
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -72,6 +75,10 @@ class QuillAppTest {
             awaitText("Journal")
             awaitText("Synthetic calendar fixture")
         }
+        awaitText(month.format(format))
+        app.onNodeWithText(month.format(format)).performTouchInput { swipeLeft() }
+        awaitText(month.plusMonths(1).format(format))
+        app.onNodeWithText(month.plusMonths(1).format(format)).performTouchInput { swipeRight() }
         awaitText(month.format(format))
         app.onNodeWithText(month.format(format)).performClick()
         app.onNodeWithContentDescription("Next year").performClick()
@@ -174,6 +181,21 @@ class QuillAppTest {
         app.onNodeWithText("Discard").performClick()
         awaitText("Edit")
         app.onNodeWithText("Test body").assertIsDisplayed()
+    }
+
+    @Test
+    fun calendarSwipesRetainSelectedDay() {
+        awaitText("Calendar")
+        app.onNodeWithText("Calendar").performClick()
+        val format = DateTimeFormatter.ofPattern("LLLL yyyy")
+        val month = YearMonth.now()
+        app.onNodeWithText("15").performScrollTo().performClick()
+        app.onNodeWithText(month.format(format)).performTouchInput { swipeRight() }
+        awaitText(month.minusMonths(1).format(format))
+        app.onNodeWithText("15").assertIsSelected()
+        app.onNodeWithText(month.minusMonths(1).format(format)).performTouchInput { swipeLeft() }
+        awaitText(month.format(format))
+        app.onNodeWithText("15").assertIsSelected()
     }
 
     @Test

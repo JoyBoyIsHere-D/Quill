@@ -1,8 +1,15 @@
 # Quill
 
-Quill is an offline-first Android journal in development. It supports writing, reading and editing local entries, automatic drafts and ordered moods. Open Settings from the top bar for appearance and screen lock authentication.
+Quill is an offline-first Android journal. Write and edit entries, resume drafts, browse by date, search your journal and explore writing and mood patterns. Open Settings from the top bar for appearance and screen lock authentication.
 
-**Use synthetic data on isolated emulators for development.** The database is encrypted. App locking, portable backups and recovery are still pending. Uninstalling Quill, clearing its storage or losing its device key can make entries unrecoverable.
+| Tab | What you can do |
+|---|---|
+| Journal | Read entries by month, resume drafts and start a new entry. |
+| Calendar | Find days with entries and write for a selected date. |
+| Search | Combine a phrase, date range and mood across all saved entries. |
+| Stats | Compare years and months, then open the entries behind a month or mood. |
+
+**Use synthetic data on isolated emulators for development.** The database is encrypted. Automatic locking on backgrounding and portable backup and restore are still pending. Uninstalling Quill, clearing its storage or losing its device key can make entries unrecoverable.
 
 ## Try the editor
 
@@ -11,6 +18,8 @@ Quill is an offline-first Android journal in development. It supports writing, r
 3. Choose **Save** to commit the entry. Open it to read, then choose **Edit**. Closing a pending edit preserves the previous saved entry. Discarding a draft requires confirmation.
 
 ## Browse by date
+
+In Journal and Calendar, swipe left for the next month or right for the previous month. Each swipe moves one month. Calendar keeps the selected day where possible and uses the last day of shorter months. The arrow buttons work the same way.
 
 In Journal, tap the month heading to choose a month and year. Use the arrows to step between months or **Today** to return to the current month. Empty months link to the nearest populated months. Drafts remain available across months.
 
@@ -44,7 +53,9 @@ $serial = "emulator-5586"
 & $adb -s $serial shell am instrument -w dev.quill.journal.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-The release application ID is `dev.quill.journal`. Debug builds use a separate `.debug` suffix. The app requests no network permission. Device tests use synthetic data and should only run on an isolated emulator.
+The first Gradle command builds the app and test APKs, runs JVM tests and checks lint. The final ADB command runs instrumentation tests on the selected emulator. These tests write synthetic entries. Check the runner output for failures.
+
+The release application ID is `dev.quill.journal`. Debug builds use a separate `.debug` suffix. Each installation has its own storage. A release install cannot access a debug journal automatically. The app requests no network permission.
 
 ## Storage and recovery
 

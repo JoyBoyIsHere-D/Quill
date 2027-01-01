@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import dev.quill.journal.R
 import dev.quill.journal.data.local.Summary
 import dev.quill.journal.data.repository.JournalIndex
+import dev.quill.journal.feature.calendar.firstMonth
+import dev.quill.journal.feature.calendar.lastMonth
+import dev.quill.journal.feature.calendar.monthSwipe
 import dev.quill.journal.feature.editor.DiscardDialog
 import dev.quill.journal.feature.editor.MoodSequence
 import java.time.LocalDate
@@ -43,7 +46,7 @@ fun JournalScreen(
     val dates = remember(index.entries) { index.entries.groupBy { it.day } }
     val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
         .withLocale(LocalConfiguration.current.locales[0])
-    Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+    Column(Modifier.widthIn(max = 680.dp).fillMaxSize().monthSwipe(index.window.month, navigate)) {
         JournalMonths(index.window.month, navigate)
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
@@ -131,13 +134,13 @@ private fun JournalMonths(month: YearMonth, navigate: (YearMonth?) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { navigate(month.minusMonths(1)) }, enabled = month > YearMonth.of(1900, 1)) {
+        IconButton(onClick = { navigate(month.minusMonths(1)) }, enabled = month > firstMonth) {
             Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous_month))
         }
         TextButton(onClick = { choosing = true }, modifier = Modifier.weight(1f)) {
             Text(monthLabel(month), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         }
-        IconButton(onClick = { navigate(month.plusMonths(1)) }, enabled = month < YearMonth.of(2100, 12)) {
+        IconButton(onClick = { navigate(month.plusMonths(1)) }, enabled = month < lastMonth) {
             Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next_month))
         }
         TextButton(onClick = { navigate(null) }) { Text(stringResource(R.string.today)) }

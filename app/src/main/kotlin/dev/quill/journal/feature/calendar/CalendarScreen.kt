@@ -52,14 +52,16 @@ fun CalendarScreen(
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
-        Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(scroll)
+        Modifier.widthIn(max = 560.dp).fillMaxSize()
+            .monthSwipe(month) { onSelect(it.atDay(minOf(selected.dayOfMonth, it.lengthOfMonth()))) }
+            .verticalScroll(scroll)
             .padding(horizontal = 12.dp),
     ) {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onSelect(selected.minusMonths(1)) },
-                enabled = month > YearMonth.of(1900, 1)) {
+                enabled = month > firstMonth) {
                 Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous_month))
             }
             TextButton(onClick = { showPicker = true }, modifier = Modifier.weight(1f)) {
@@ -67,7 +69,7 @@ fun CalendarScreen(
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
             }
             IconButton(onClick = { onSelect(selected.plusMonths(1)) },
-                enabled = month < YearMonth.of(2100, 12)) {
+                enabled = month < lastMonth) {
                 Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next_month))
             }
         }
