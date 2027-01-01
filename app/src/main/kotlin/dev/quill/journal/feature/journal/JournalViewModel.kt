@@ -6,8 +6,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.quill.journal.data.local.Draft
 import dev.quill.journal.data.local.RevisionConflict
 import dev.quill.journal.data.repository.JournalIndex
+import dev.quill.journal.data.repository.Browse
+import dev.quill.journal.data.repository.Search
 import dev.quill.journal.data.repository.JournalRepository
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,12 +22,15 @@ enum class DraftStatus { NEW, PENDING, STORED, FAILED, CONFLICT }
 data class EditorState(val draft: Draft, val status: DraftStatus = DraftStatus.NEW)
 
 data class JournalState(
+    val search: Search = Search(),
     val index: JournalIndex? = null,
     val reader: Draft? = null,
     val editor: EditorState? = null,
     val busy: Boolean = false,
     val unavailable: Boolean = false,
     val failed: Boolean = false,
+    val authentication: Boolean = false,
+    val authenticationError: Boolean = false,
 )
 
 @HiltViewModel
@@ -34,14 +40,38 @@ class JournalViewModel @Inject constructor(private val repository: JournalReposi
     private var timer: Job? = null
     private var subscription: Job? = null
 
-    init { connect() }
+    private var window = Browse(YearMonth.now())
+
+    fun search(filters: Search) = current.update { it.copy(search = filters) }
+
+    fun browse(target: Browse) {
+        if (target == window && subscription?.isActive == true) return
+        window = target
+        connect()
+    }
+
+    fun setAuthentication(enabled: Boolean) = runAction {
+        try {
+            repository.setAuthentication(enabled)
+            current.update { it.copy(authentication = enabled, authenticationError = false) }
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            current.update { it.copy(authenticationError = true) }
+        }
+    }
 
     fun connect() {
         subscription?.cancel()
+        val target = window
         current.update { it.copy(unavailable = false) }
         subscription = viewModelScope.launch {
             try {
-                repository.observe().collect { index -> current.update { it.copy(index = index) } }
+                if ((target.explore as? Search)?.text?.isNotBlank() == true) delay(220)
+                repository.observe(target).collect { index ->
+                    if (window == target) current.update {
+                        it.copy(index = index, authentication = repository.requiresAuthentication())
+                    }
+                }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 current.update { it.copy(unavailable = true) }

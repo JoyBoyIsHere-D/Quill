@@ -7,14 +7,50 @@ import kotlinx.coroutines.flow.Flow
 
 class RevisionConflict : Exception()
 
+data class DayCount(val day: String, val count: Int)
+data class ActivityRow(val id: String, val day: String, val symbol: String?)
+data class Nearby(val earlier: String?, val later: String?)
+
 @Dao
 abstract class JournalDao {
     @Transaction
     @Query("""
-        SELECT id, day, minute, title, substr(body, 1, 160) AS excerpt
-        FROM entry ORDER BY day DESC, minute DESC, createdAt DESC, id DESC
+        SELECT id, day, minute, title,
+               CASE WHEN :fullText THEN body ELSE substr(body, 1, 160) END AS excerpt
+        FROM entry WHERE day BETWEEN :start AND :end AND (
+            :mood IS NULL OR
+            (:mood = '' AND NOT EXISTS (SELECT 1 FROM entry_mood WHERE entryId = entry.id)) OR
+            EXISTS (SELECT 1 FROM entry_mood WHERE entryId = entry.id AND symbol = :mood)
+        )
+        ORDER BY day DESC, minute DESC, createdAt DESC, id DESC
     """)
-    abstract fun summaries(): Flow<List<Summary>>
+    abstract fun search(start: String, end: String, mood: String?, fullText: Boolean): Flow<List<Summary>>
+
+    @Query("SELECT DISTINCT symbol FROM entry_mood ORDER BY symbol")
+    abstract fun symbols(): Flow<List<String>>
+
+    @Query("""
+        SELECT DISTINCT entry.id, entry.day, entry_mood.symbol
+        FROM entry LEFT JOIN entry_mood ON entry.id = entry_mood.entryId
+    """)
+    abstract fun activity(): Flow<List<ActivityRow>>
+
+    @Transaction
+    @Query("""
+        SELECT id, day, minute, title, substr(body, 1, 160) AS excerpt
+        FROM entry WHERE day >= :start AND day < :end
+        ORDER BY day DESC, minute DESC, createdAt DESC, id DESC
+    """)
+    abstract fun summaries(start: String, end: String): Flow<List<Summary>>
+
+    @Query("SELECT day, COUNT(*) AS count FROM entry WHERE day >= :start AND day < :end GROUP BY day")
+    abstract fun counts(start: String, end: String): Flow<List<DayCount>>
+
+    @Query("""
+        SELECT (SELECT MAX(day) FROM entry WHERE day < :start) AS earlier,
+               (SELECT MIN(day) FROM entry WHERE day >= :end) AS later
+    """)
+    abstract fun nearby(start: String, end: String): Flow<Nearby>
 
     @Query("""
         SELECT id, entryId, day, minute, title, substr(body, 1, 100) AS excerpt

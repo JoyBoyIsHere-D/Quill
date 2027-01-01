@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +38,8 @@ fun CalendarScreen(
     selected: LocalDate,
     onSelect: (LocalDate?) -> Unit,
     entries: List<Summary>,
+    counts: Map<String, Int>,
+    loading: Boolean,
     scroll: ScrollState,
     onRead: (String) -> Unit,
     onNew: () -> Unit,
@@ -46,7 +49,6 @@ fun CalendarScreen(
     val fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
     val firstDay = WeekFields.of(locale).firstDayOfWeek
     val weeks = remember(month, firstDay) { monthGrid(month, firstDay) }
-    val onDay = remember(selected, entries) { entries.filter { it.day == selected.toString() } }
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -91,7 +93,8 @@ fun CalendarScreen(
                                     val label = if (date == today) {
                                         stringResource(R.string.today_label, fullDate.format(date))
                                     } else fullDate.format(date)
-                                    DayButton(date, label, date == selected, date == today, list) {
+                                    DayButton(date, label, date == selected, date == today, list,
+                                        counts[date.toString()] ?: 0) {
                                         onSelect(date)
                                     }
                                 }
@@ -106,14 +109,16 @@ fun CalendarScreen(
             Text(fullDate.format(selected), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = { onSelect(null) }) { Text(stringResource(R.string.today)) }
         }
-        if (onDay.isEmpty()) {
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else if (entries.isEmpty()) {
             Text(stringResource(R.string.empty_day), Modifier.padding(start = 12.dp, top = 8.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(onClick = onNew, modifier = Modifier.padding(12.dp).heightIn(min = 48.dp)) {
             Text(stringResource(R.string.new_entry))
         }
-        onDay.forEach { EntryRow(it, onRead) }
+        entries.forEach { EntryRow(it, onRead) }
     }
 
     if (showPicker) {
@@ -131,11 +136,14 @@ private fun DayButton(
     selected: Boolean,
     today: Boolean,
     list: Boolean,
+    count: Int,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = if (list) MaterialTheme.shapes.medium else CircleShape
-    val size = if (list) Modifier.fillMaxWidth().heightIn(min = 48.dp) else Modifier.size(48.dp)
+    val size = if (list) Modifier.fillMaxWidth().heightIn(min = 48.dp) else Modifier.width(48.dp).heightIn(min = 54.dp)
+    val countText = pluralStringResource(R.plurals.entry_count, count, count)
+    val ink = if (selected) colors.onPrimary else colors.onSurface
     val style = when {
         selected -> Modifier.background(colors.primary, shape)
         today -> Modifier.border(1.dp, colors.primary, shape)
@@ -143,12 +151,25 @@ private fun DayButton(
     }
     Box(
         size.clip(shape).selectable(selected, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }.padding(3.dp).then(style),
+            .semantics { contentDescription = "$label, $countText" }.padding(2.dp).then(style),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (list) label else date.dayOfMonth.toString(),
-            color = if (selected) colors.onPrimary else colors.onSurface,
-            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(4.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (list) label else date.dayOfMonth.toString(), color = ink,
+                style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Box(Modifier.heightIn(min = 16.dp), contentAlignment = Alignment.Center) {
+                when {
+                    list -> Text(countText, color = ink, style = MaterialTheme.typography.labelSmall)
+                    count == 1 -> Box(Modifier.size(5.dp).background(
+                        if (selected) ink else colors.primary, CircleShape))
+                    count > 1 -> Text(if (count > 99) "99+" else count.toString(),
+                        Modifier.background(if (selected) colors.onPrimary else colors.primaryContainer,
+                            CircleShape).padding(horizontal = 5.dp),
+                        color = if (selected) colors.primary else colors.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     }
 }
 

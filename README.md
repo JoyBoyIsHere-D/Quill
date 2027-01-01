@@ -1,6 +1,6 @@
 # Quill
 
-Quill is an offline-first Android journal in development. It supports writing, reading and editing local entries, automatic drafts, ordered moods and date selection from Calendar. Choose system, light or dark appearance from the top bar.
+Quill is an offline-first Android journal in development. It supports writing, reading and editing local entries, automatic drafts and ordered moods. Open Settings from the top bar for appearance and screen lock authentication.
 
 **Use synthetic data on isolated emulators for development.** The database is encrypted. App locking, portable backups and recovery are still pending. Uninstalling Quill, clearing its storage or losing its device key can make entries unrecoverable.
 
@@ -9,6 +9,18 @@ Quill is an offline-first Android journal in development. It supports writing, r
 1. Choose **New entry** from Journal or a day in Calendar. The date, time and optional title are editable. Select moods in order and tap a selected mood again to remove it.
 2. Write a few lines. **Draft saved** means the draft has reached encrypted storage. Close the editor and use **Resume** in Journal to continue.
 3. Choose **Save** to commit the entry. Open it to read, then choose **Edit**. Closing a pending edit preserves the previous saved entry. Discarding a draft requires confirmation.
+
+## Browse by date
+
+In Journal, tap the month heading to choose a month and year. Use the arrows to step between months or **Today** to return to the current month. Empty months link to the nearest populated months. Drafts remain available across months.
+
+Calendar marks a single entry with a dot and multiple entries with a count. Select a day to see its entries in time order. On narrow screens and at large font sizes, a list shows the dates and counts.
+
+## Search and explore
+
+**Search** covers saved entries across the whole journal. Type a literal phrase from a title or body. Matching ignores case. Open **Filters** to choose a start date, an end date, a mood or **No mood**. Both dates are inclusive. Set them to the same day to search one date. **Reset** on the results screen clears the phrase and filters.
+
+**Stats** shows saved entries, distinct writing days and the longest run of consecutive writing days. Choose a year to see monthly counts and mood frequencies within that year. Tap a month or mood row to open its entries in Search. An entry with two different moods contributes once to each mood and once to the entry total. Drafts are excluded from both tabs.
 
 ## Run the Android app
 
@@ -34,4 +46,10 @@ $serial = "emulator-5586"
 
 The release application ID is `dev.quill.journal`. Debug builds use a separate `.debug` suffix. The app requests no network permission. Device tests use synthetic data and should only run on an isolated emulator.
 
-On a device with a secure screen lock, unlock the device immediately before launching Quill. The Android Keystore key requires recent device authentication when opening the database. A credential-free debug emulator can use a development key without that requirement. Release builds require a secure screen lock.
+## Storage and recovery
+
+Quill 0.3.0 stores entries, ordered moods and drafts in an encrypted Room database. The debug build includes a limited USB import path for a specific DailyLife export format. The desktop provisioning tools are separate from this Android project. There is no general file importer or portable restore feature yet.
+
+With **Settings → Screen lock authentication** enabled, unlock the device shortly before launching Quill. To change this setting, unlock with your device credential and try again if prompted. Quill changes how the database key is protected in Android Keystore. It leaves the device screen lock and database encryption intact. With authentication off, anyone using your unlocked device can open the journal.
+
+The database stays open while the app process is running. Switching away from Quill does not lock the journal. Keep independent copies of anything you need to recover.

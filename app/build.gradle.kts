@@ -13,13 +13,18 @@ android {
         applicationId = "dev.quill.journal"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.3.0"
+        buildConfigField("boolean", "TEST_UNLOCK_LEGACY", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            val testing = providers.gradleProperty("quillTestingNoAuth").orNull == "true"
+            buildConfigField("boolean", "TEST_UNLOCK_LEGACY", testing.toString())
+        }
     }
     buildFeatures {
         compose = true

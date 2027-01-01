@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.quill.journal.BuildConfig
 import dev.quill.journal.security.JournalKey
 import dev.quill.journal.transfer.receiveDailyLife
 import javax.inject.Inject
@@ -14,14 +15,22 @@ import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 
 @Singleton
 class EncryptedStorage @Inject constructor(@ApplicationContext private val context: Context) {
-    private val database by lazy {
-        val name = "journal.db"
-        open(context, name, JournalKey(context, name).load())
-    }
+    private val key = JournalKey(context, "journal.db")
+    private val database by lazy { open(context, "journal.db", key.load()) }
+    val requiresAuthentication get() = key.requiresAuthentication
+
+    fun setAuthentication(enabled: Boolean) = key.change(enabled)
 
     fun journal() = database.journal()
 
-    fun connect() = receiveDailyLife(context, ::journal)
+    private val initialized by lazy {
+        val dao = receiveDailyLife(context, ::journal)
+        // Only the requested test upgrade opts out. Later user choices take precedence.
+        if (BuildConfig.DEBUG && BuildConfig.TEST_UNLOCK_LEGACY) key.change(false, legacyOnly = true)
+        dao
+    }
+
+    fun connect() = initialized
 
     companion object {
         fun open(context: Context, name: String, key: ByteArray): JournalDatabase {

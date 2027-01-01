@@ -36,6 +36,52 @@ class EncryptedRoomTest {
     }
 
     @Test
+    fun searchUsesInclusiveDatesAndAnyMoodPositionAcrossSavedEntries() {
+        withJournal { dao ->
+            dao.writeDraft(sample)
+            assertTrue(runBlocking { dao.activity().first() }.isEmpty())
+            val id = dao.commit(sample.id)
+            val next = sample.copy(id = UUID.randomUUID().toString(), day = "2024-03-01", moods = emptyList())
+            dao.writeDraft(next)
+            val other = dao.commit(next.id)
+            runBlocking {
+                assertEquals(listOf(id), dao.search(sample.day, sample.day, null, true).first().map { it.id })
+                assertEquals(listOf(other, id), dao.search(sample.day, next.day, null, false).first().map { it.id })
+                assertEquals(id, dao.search(sample.day, next.day, sample.moods.last(), true).first().single().id)
+                assertEquals(other, dao.search(sample.day, next.day, "", false).first().single().id)
+                assertEquals(sample.moods.toSet(), dao.symbols().first().toSet())
+                assertEquals(3, dao.activity().first().size)
+            }
+        }
+    }
+
+    @Test
+    fun dateQueriesExcludeDraftsAndRefreshWhenAnEntryMoves() {
+        withJournal { dao ->
+            fun february() = runBlocking { dao.counts("2024-02-01", "2024-03-01").first() }
+            dao.writeDraft(sample)
+            assertTrue(february().isEmpty())
+            val first = dao.commit(sample.id)
+            assertEquals(listOf(DayCount("2024-02-29", 1)), february())
+            val second = sample.copy(id = UUID.randomUUID().toString())
+            dao.writeDraft(second)
+            dao.commit(second.id)
+            val move = dao.read(first).copy(day = "2024-03-01")
+            dao.writeDraft(move)
+            assertEquals(2, february().single().count)
+            dao.commit(move.id)
+            assertEquals(1, february().single().count)
+            runBlocking {
+                assertEquals(1, dao.counts("2024-03-01", "2024-04-01").first().single().count)
+                val row = dao.summaries("2024-03-01", "2024-03-02").first().single()
+                assertEquals(first, row.id)
+                assertEquals(sample.moods, row.moods)
+                assertEquals(Nearby("2024-03-01", null), dao.nearby("2024-04-01", "2024-05-01").first())
+            }
+        }
+    }
+
+    @Test
     fun draftsSurviveReopenAndCommitInTheSameMinute() {
         val second = sample.copy(id = UUID.randomUUID().toString(), title = "", moods = emptyList())
         withJournal {
@@ -57,7 +103,7 @@ class EncryptedRoomTest {
             assertEquals(sample.title, dao.read(firstId).title)
             assertEquals(sample.body, dao.read(firstId).body)
             assertNull(dao.read(firstId).zone)
-            val rows = runBlocking { dao.summaries().first() }
+            val rows = runBlocking { dao.summaries("2024-02-01", "2024-03-01").first() }
             assertEquals(2, rows.size)
             assertEquals(sample.moods, rows.single { it.id == firstId }.moods)
             assertTrue(runBlocking { dao.drafts().first() }.isEmpty())

@@ -3,6 +3,8 @@ package dev.quill.journal
 import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
@@ -15,6 +17,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import java.util.UUID
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +31,80 @@ class QuillAppTest {
 
     private fun awaitText(text: String) {
         app.waitUntil(10000) { app.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun searchSavedTextFilterAndExploreWritingFrequency() {
+        val term = UUID.randomUUID().toString().take(10)
+        awaitText("New entry")
+        app.onNodeWithText("New entry").performClick()
+        app.onNodeWithContentDescription("Entry text").performTextInput("Synthetic $term")
+        app.onNodeWithText("Save").performClick()
+        awaitText("Search")
+        app.onNodeWithText("Search").performClick()
+        app.onNodeWithText("Search titles and text").performTextInput(term)
+        awaitText("1 entry")
+        app.onNodeWithText("Filters").performClick()
+        app.onNodeWithText("No mood").performClick()
+        app.onNodeWithText("Done").performClick()
+        awaitText("Synthetic $term")
+        app.onNodeWithText("Synthetic $term").performClick()
+        awaitText("Edit")
+        app.onNodeWithText("Close").performClick()
+        awaitText("1 entry")
+        app.onNodeWithText("Stats").performClick()
+        awaitText("Entries by year")
+        app.onAllNodes(hasText(YearMonth.now().year.toString()))[0].performClick()
+        awaitText("Entries by month")
+    }
+
+    @Test
+    fun journalMonthPickerTodayAndEmptyMonthJump() {
+        awaitText("Journal")
+        val format = DateTimeFormatter.ofPattern("LLLL yyyy")
+        val month = YearMonth.now()
+        if (app.onAllNodes(hasText(month.format(format))).fetchSemanticsNodes().isEmpty() ||
+            app.onAllNodes(hasText("No entries this month")).fetchSemanticsNodes().isNotEmpty()
+        ) {
+            app.onNodeWithText("New entry").performClick()
+            app.onNodeWithContentDescription("Entry text").performTextInput("Synthetic calendar fixture")
+            app.onNodeWithText("Save").performClick()
+            awaitText("Journal")
+            awaitText("Synthetic calendar fixture")
+        }
+        awaitText(month.format(format))
+        app.onNodeWithText(month.format(format)).performClick()
+        app.onNodeWithContentDescription("Next year").performClick()
+        app.onNodeWithText(month.month.getDisplayName(TextStyle.SHORT_STANDALONE, Locale.getDefault()))
+            .performScrollTo().performClick()
+        awaitText(month.plusYears(1).format(format))
+        awaitText("No entries this month")
+        app.onNodeWithText("Go to " + month.format(format)).performClick()
+        awaitText(month.format(format))
+        app.onNodeWithContentDescription("Previous month").performClick()
+        awaitText(month.minusMonths(1).format(format))
+        app.onNodeWithText("Today").performClick()
+        awaitText(month.format(format))
+    }
+
+    @Test
+    fun testUpgradeHasAuthenticationOff() {
+        org.junit.Assume.assumeTrue(BuildConfig.TEST_UNLOCK_LEGACY)
+        awaitText("Journal")
+        app.onNodeWithContentDescription("Settings").performClick()
+        val toggle = app.onNodeWithContentDescription("Screen lock authentication")
+        toggle.assertIsOff()
+        val secure = app.activity.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+        toggle.performClick()
+        if (secure) {
+            awaitText("Opening the database requires a recent device unlock. Switching apps does not lock Quill.")
+            toggle.assertIsOn()
+            toggle.performClick()
+            awaitText("Anyone using your unlocked phone can open Quill. Your journal stays encrypted.")
+        } else {
+            awaitText("Set up a screen lock and unlock the device with your PIN, pattern or password, then try again.")
+        }
+        toggle.assertIsOff()
     }
 
     @Test
@@ -47,7 +127,7 @@ class QuillAppTest {
     @Test
     fun appearancePersistsAcrossActivityRecreation() {
         awaitText("Journal")
-        app.onNodeWithContentDescription("Appearance").performClick()
+        app.onNodeWithContentDescription("Settings").performClick()
         for (choice in listOf("Dark", "Light", "Follow system")) {
             app.onNodeWithText(choice).performScrollTo().performClick()
             app.waitUntil(5000) {

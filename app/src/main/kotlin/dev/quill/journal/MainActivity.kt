@@ -22,6 +22,12 @@ class MainActivity : ComponentActivity() {
     private val appearance by viewModels<AppearanceViewModel>()
     private val journal by viewModels<JournalViewModel>()
 
+    override fun onResume() {
+        super.onResume()
+        // A recent device unlock can make the existing Keystore key available again.
+        if (journal.state.value.unavailable) journal.connect()
+    }
+
     override fun onStop() {
         journal.flush()
         super.onStop()
