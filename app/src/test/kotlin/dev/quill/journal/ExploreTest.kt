@@ -11,7 +11,8 @@ class ExploreTest {
     @Test
     fun literalUnicodeSearchIncludesLateMatchesAndBoundsPreviews() {
         val row = Summary("a", "2020-01-01", "11:11", "Café", "x".repeat(500) + "Été%_" +
-            "z".repeat(400), emptyList())
+            "z".repeat(400), emptyList(), favorite = true)
+        assertTrue(row.match("été%_")!!.favorite)
         assertTrue(row.match("CAFÉ")!!.excerpt.length <= 160)
         assertTrue(row.match("été%_")!!.excerpt.contains("Été%_"))
         assertNull(row.match("x%z"))

@@ -3,6 +3,7 @@ package dev.quill.journal
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.quill.journal.backup.*
 import dev.quill.journal.data.local.*
+import dev.quill.journal.data.preferences.BackupPreferences
 import dev.quill.journal.data.repository.JournalRepository
 import dev.quill.journal.transfer.*
 import org.json.JSONArray
@@ -65,14 +66,19 @@ class RecoveryTest {
             assertFalse(changed.canImport)
             assertEquals(1, changed.conflicts)
             fun export(format: ExportFormat) = StringWriter().also { dao.exportSaved(format, it) {} }.toString()
+            val plain = export(ExportFormat.TXT)
+            assertFalse(JSONArray(export(ExportFormat.JSON)).getJSONObject(0).getBoolean("favorite"))
+            dao.setFavorite(id, true)
             val json = JSONArray(export(ExportFormat.JSON))
             assertEquals(1, json.length())
             val row = json.getJSONObject(0)
+            assertTrue(row.getBoolean("favorite"))
             assertTrue(row.isNull("zone"))
             assertEquals(sample.body, row.getString("body"))
             assertEquals(2L, row.getLong("revision"))
             assertEquals(sample.moods.last(), row.getJSONArray("moods").getString(1))
             val text = export(ExportFormat.TXT)
+            assertEquals(plain, text)
             assertTrue(text.contains(sample.body))
             assertFalse(text.contains("draft-only") || text.contains("original"))
         }
@@ -117,9 +123,14 @@ class RecoveryTest {
                 assertTrue(empty.matches(cipher.read(file)))
                 db.restore(Preview(file, cipher, empty))
                 dao.writeDraft(sample)
-                dao.commit(sample.id)
+                val saved = dao.commit(sample.id)
+                dao.setFavorite(saved, true)
                 val expected = cipher.write(file, dao)
                 val bytes = file.readBytes()
+                assertEquals(2, bytes[5].toInt())
+                dao.setFavorite(saved, false)
+                assertFalse(expected.matches(dao.fingerprint()))
+                dao.setFavorite(saved, true)
                 assertFalse(bytes.decodeToString().contains("ending"))
                 assertThrows(Exception::class.java) { Archive.open(file, "wrong".toByteArray()).read(file) }
                 for (bad in listOf(bytes.copyOf(bytes.size - 1), bytes + 0, bytes.clone().apply {
@@ -144,6 +155,7 @@ class RecoveryTest {
                     assertTrue(dest.countsForBackup().empty)
                     sql.execSQL("DROP TRIGGER fail")
                     target.restore(preview)
+                    assertTrue(dest.readSaved(saved).favorite)
                     assertTrue(expected.matches(dest.fingerprint()))
                     assertThrows(JournalOccupied::class.java) { target.restore(preview) }
                 }
@@ -152,6 +164,11 @@ class RecoveryTest {
         } finally {
             file.delete()
         }
+    }
+
+    private fun archiveVersion(file: File) = DataInputStream(file.inputStream()).use {
+        it.readFully(ByteArray(5))
+        it.readUnsignedByte()
     }
 
     private fun id(n: Int) = UUID(0, n.toLong()).toString()
@@ -165,11 +182,12 @@ class RecoveryTest {
     @Test
     fun portableRecovery() = runBlocking {
         val step = InstrumentationRegistry.getArguments().getString("recoveryStep")
-        assumeTrue(step in listOf("export", "restore", "reopen"))
+        assumeTrue(step in listOf("export", "upgrade", "restore", "due", "scheduled", "reopen"))
         val storage = EncryptedStorage(context)
         val dao = storage.connect()
         val recovery = Recovery(context, JournalRepository(storage))
-        val file = File(context.getExternalFilesDir(null), "synthetic.quill")
+        val directory = context.getExternalFilesDir(null)
+        val file = File(directory, "synthetic.quill")
         val records = (1..2300).map(::record)
         val native = Entry(id(3000), sample.day, sample.minute, "Unknown/Synthetic", "", sample.body, 5, 12, 34)
         val pending = sample.copy(id = id(3001), entryId = native.id, baseRevision = 4, updatedAt = 45)
@@ -184,6 +202,7 @@ class RecoveryTest {
                 dao.writeDraft(draft)
                 dao.writeDraft(dao.read(id(1)).copy(body = "local change"))
                 dao.commit(checkNotNull(dao.pendingEdit(id(1))).id)
+                dao.setFavorite(id(1), true)
                 val before = dao.fingerprint()
                 assertEquals(expected, recovery.backup(password, file::outputStream, file::inputStream))
                 assertTrue(file.length() > 1 shl 20)
@@ -194,6 +213,28 @@ class RecoveryTest {
                 assertTrue(failed.isFailure)
                 assertArrayEquals(good, file.readBytes())
                 assertTrue(before.matches(dao.fingerprint()))
+            }
+            "upgrade" -> {
+                // Run only after installing over a populated 0.4.0 portableRecovery export.
+                val destination = File(directory, "favorites.quill")
+                check(!destination.exists())
+                assertEquals(1, archiveVersion(file))
+                assertEquals(expected, dao.countsForBackup())
+                assertFalse(dao.hasFavorites().first())
+                assertTrue(recovery.compare(password, file::inputStream))
+                val legacy = Archive.open(file, password)
+                isolated { empty ->
+                    val snapshot = legacy.read(file)
+                    empty.restore(Preview(file, legacy, snapshot))
+                    assertTrue(dao.fingerprint().matches(empty.journal().fingerprint()))
+                }
+                val before = checkNotNull(dao.entry(id(1)))
+                dao.setFavorite(id(1), true)
+                assertFalse(recovery.compare(password, file::inputStream))
+                assertEquals(0, dao.importDaily(records))
+                assertEquals(before.copy(favorite = true), dao.entry(id(1)))
+                assertEquals(expected, recovery.backup(password, destination::outputStream, destination::inputStream))
+                assertTrue(recovery.compare(password, destination::inputStream))
             }
             "restore" -> {
                 check(dao.countsForBackup().empty)
@@ -210,13 +251,44 @@ class RecoveryTest {
                 recovery.restore(preview)
                 assertEquals(expected, dao.countsForBackup())
             }
+            "due", "scheduled" -> {
+                // Optional rehearsal after restore, before reopen. Enable a dedicated test
+                // folder in Settings, mark the interval due, then run Android job 604.
+                check(dao.origin(id(1)) == records.first().origin && dao.readSaved(id(1)).favorite)
+                check(recovery.compare(password, file::inputStream))
+                val preferences = BackupPreferences(context)
+                val settings = preferences.schedule.first()
+                val folder = checkNotNull(settings.folder)
+                if (step == "due") {
+                    check(settings.lastAutomatic != null)
+                    preferences.update(settings.copy(lastAutomatic = null))
+                } else {
+                    check(!settings.failed && settings.lastAutomatic != null)
+                    val copy = File(directory, "scheduled.quill")
+                    val secret = ScheduledSecret.unwrap(folder, checkNotNull(settings.secret))
+                    try {
+                        assertEquals(2, archiveVersion(copy))
+                        assertTrue(recovery.compare(secret, copy::inputStream))
+                        val archive = Archive.open(copy, secret)
+                        isolated { empty ->
+                            empty.restore(Preview(copy, archive, archive.read(copy)))
+                            assertTrue(empty.journal().readSaved(id(1)).favorite)
+                        }
+                    } finally {
+                        secret.fill(0)
+                    }
+                }
+            }
             "reopen" -> {
                 assertTrue(recovery.compare(password, file::inputStream))
+                val starred = archiveVersion(file) == 2
+                assertEquals(starred, dao.readSaved(id(1)).favorite)
                 assertEquals(expected, dao.countsForBackup())
                 assertEquals(native, dao.entry(native.id))
                 assertEquals(pending, dao.pendingEdit(native.id))
                 assertEquals(draft, dao.draft(draft.id))
                 assertEquals(0, dao.importDaily(records))
+                assertEquals(starred, dao.readSaved(id(1)).favorite)
                 assertEquals("local change", dao.entry(id(1))!!.body)
                 assertEquals(2L, dao.entry(id(1))!!.revision)
                 assertEquals(sample.moods, dao.moods(id(2)))

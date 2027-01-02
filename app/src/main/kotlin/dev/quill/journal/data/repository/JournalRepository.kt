@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,6 +25,7 @@ data class JournalIndex(
     val nearby: Nearby = Nearby(null, null),
     val symbols: List<String> = emptyList(),
     val stats: Statistics? = null,
+    val hasFavorites: Boolean = false,
 )
 
 @Singleton
@@ -44,10 +46,11 @@ class JournalRepository @Inject constructor(private val storage: EncryptedStorag
                 val results = dao.search(
                     explore.from?.toString() ?: "0000-01-01",
                     explore.through?.toString() ?: "9999-12-31",
-                    explore.mood, text.isNotEmpty(),
+                    explore.mood, text.isNotEmpty(), explore.favoritesOnly,
                 ).map { rows -> if (text.isEmpty()) rows else rows.mapNotNull { it.match(text) } }
-                emitAll(combine(results, dao.symbols(), dao.drafts()) { rows, symbols, drafts ->
-                    JournalIndex(window, rows, drafts, symbols = symbols)
+                val favorites = if (explore.favoritesOnly) dao.hasFavorites() else flowOf(false)
+                emitAll(combine(results, dao.symbols(), dao.drafts(), favorites) { rows, symbols, drafts, any ->
+                    JournalIndex(window, rows, drafts, symbols = symbols, hasFavorites = any)
                 })
                 return@flow
             }
@@ -80,7 +83,11 @@ class JournalRepository @Inject constructor(private val storage: EncryptedStorag
         storage.setAuthentication(enabled)
     }
 
-    suspend fun read(id: String) = withContext(Dispatchers.IO) { storage.journal().read(id) }
+    suspend fun read(id: String) = withContext(Dispatchers.IO) { storage.journal().readSaved(id) }
+
+    suspend fun setFavorite(id: String, value: Boolean) = withJournal { db ->
+        check(db.journal().setFavorite(id, value) == 1)
+    }
 
     suspend fun resume(id: String) = withContext(Dispatchers.IO) {
         checkNotNull(storage.journal().draft(id))

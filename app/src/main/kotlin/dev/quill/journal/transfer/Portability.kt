@@ -63,7 +63,8 @@ internal fun JournalDao.exportSaved(format: ExportFormat, writer: Writer, checkp
                     .name("id").value(e.id).name("day").value(e.day).name("minute").value(e.minute)
                     .name("zone").value(e.zone).name("title").value(e.title).name("body").value(e.body)
                     .name("revision").value(e.revision).name("createdAt").value(e.createdAt)
-                    .name("updatedAt").value(e.updatedAt).name("moods").beginArray()
+                    .name("updatedAt").value(e.updatedAt).name("favorite").value(e.favorite)
+                    .name("moods").beginArray()
                 for (symbol in symbols) json.value(symbol)
                 json.endArray().endObject()
             }

@@ -12,6 +12,7 @@ data class Search(
     val from: LocalDate? = null,
     val through: LocalDate? = null,
     val mood: String? = null,
+    val favoritesOnly: Boolean = false,
 ) : Explore
 
 data class Insights(val year: Int? = null) : Explore

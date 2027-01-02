@@ -12,7 +12,7 @@ import java.security.SecureRandom
 private const val MAX_BYTES = 256L * 1024 * 1024
 private const val SALT_SIZE = 16
 private val magic = "QUILL".encodeToByteArray()
-private const val VERSION = 1
+internal const val ARCHIVE_VERSION = 2
 
 class UnsupportedArchive : Exception()
 class ArchiveTooLarge : Exception()
@@ -56,7 +56,7 @@ internal class Archive private constructor(
     companion object {
         fun create(password: ByteArray): Archive {
             val salt = ByteArray(SALT_SIZE).also { SecureRandom().nextBytes(it) }
-            val header = magic + VERSION.toByte() + salt
+            val header = magic + ARCHIVE_VERSION.toByte() + salt
             return Archive(header, derive(password, header))
         }
 
@@ -65,14 +65,19 @@ internal class Archive private constructor(
             val header = ByteArray(magic.size + 1 + SALT_SIZE)
             file.inputStream().use { DataInputStream(it).readFully(header) }
             require(header.copyOf(magic.size).contentEquals(magic))
-            if (header[magic.size].toInt() != VERSION) throw UnsupportedArchive()
+            if (header[magic.size].toInt() !in 1..ARCHIVE_VERSION) throw UnsupportedArchive()
             return Archive(header, derive(password, header))
         }
     }
 
-    fun write(file: File, dao: JournalDao): Snapshot = file.outputStream().use { out ->
+    fun write(file: File, dao: JournalDao): Snapshot {
+        check(header[magic.size].toInt() == ARCHIVE_VERSION)
+        return file.outputStream().use { write(it, dao) }
+    }
+
+    private fun write(out: OutputStream, dao: JournalDao): Snapshot {
         out.write(header)
-        cipher.newEncryptingStream(out, header).use { encrypted ->
+        return cipher.newEncryptingStream(out, header).use { encrypted ->
             dao.snapshot(object : OutputStream() {
                 // Reserve room for Tink's header and per-segment authentication tags.
                 private var remaining = MAX_BYTES - 8192
@@ -90,6 +95,6 @@ internal class Archive private constructor(
         val actual = ByteArray(header.size)
         DataInputStream(input).readFully(actual)
         require(actual.contentEquals(header))
-        cipher.newDecryptingStream(input, header).use { readPayload(it, target) }
+        cipher.newDecryptingStream(input, header).use { readPayload(it, header[magic.size].toInt(), target) }
     }
 }

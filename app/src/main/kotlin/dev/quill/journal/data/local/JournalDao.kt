@@ -15,16 +15,21 @@ data class Nearby(val earlier: String?, val later: String?)
 abstract class JournalDao {
     @Transaction
     @Query("""
-        SELECT id, day, minute, title,
+        SELECT id, day, minute, title, favorite,
                CASE WHEN :fullText THEN body ELSE substr(body, 1, 160) END AS excerpt
-        FROM entry WHERE day BETWEEN :start AND :end AND (
+        FROM entry WHERE day BETWEEN :start AND :end AND (:favoritesOnly = 0 OR favorite = 1) AND (
             :mood IS NULL OR
             (:mood = '' AND NOT EXISTS (SELECT 1 FROM entry_mood WHERE entryId = entry.id)) OR
             EXISTS (SELECT 1 FROM entry_mood WHERE entryId = entry.id AND symbol = :mood)
         )
         ORDER BY day DESC, minute DESC, createdAt DESC, id DESC
     """)
-    abstract fun search(start: String, end: String, mood: String?, fullText: Boolean): Flow<List<Summary>>
+    abstract fun search(
+        start: String, end: String, mood: String?, fullText: Boolean, favoritesOnly: Boolean = false,
+    ): Flow<List<Summary>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM entry WHERE favorite = 1)")
+    abstract fun hasFavorites(): Flow<Boolean>
 
     @Query("SELECT DISTINCT symbol FROM entry_mood ORDER BY symbol")
     abstract fun symbols(): Flow<List<String>>
@@ -37,7 +42,7 @@ abstract class JournalDao {
 
     @Transaction
     @Query("""
-        SELECT id, day, minute, title, substr(body, 1, 160) AS excerpt
+        SELECT id, day, minute, title, favorite, substr(body, 1, 160) AS excerpt
         FROM entry WHERE day >= :start AND day < :end
         ORDER BY day DESC, minute DESC, createdAt DESC, id DESC
     """)
@@ -71,14 +76,20 @@ abstract class JournalDao {
     abstract fun moods(id: String): List<String>
 
     @Transaction
-    open fun read(id: String): Draft {
+    open fun readSaved(id: String): SavedEntry {
         val source = checkNotNull(entry(id))
-        return Draft(
+        val content = Draft(
             entryId = id, baseRevision = source.revision,
             day = source.day, minute = source.minute, zone = source.zone,
             title = source.title, body = source.body, moods = moods(id),
         )
+        return SavedEntry(content, source.favorite)
     }
+
+    fun read(id: String): Draft = readSaved(id).content
+
+    @Query("UPDATE entry SET favorite = :value WHERE id = :id")
+    abstract fun setFavorite(id: String, value: Boolean): Int
 
     @Insert abstract fun insertDraft(draft: Draft)
     @Update protected abstract fun updateDraft(draft: Draft)
@@ -157,6 +168,7 @@ abstract class JournalDao {
         val saved = Entry(
             old?.id ?: UUID.randomUUID().toString(), draft.day, draft.minute, draft.zone,
             draft.title, draft.body, (old?.revision ?: 0) + 1, old?.createdAt ?: now, now,
+            favorite = old?.favorite ?: false,
         )
         if (old == null) insertEntry(saved) else updateEntry(saved)
         clearMoods(saved.id)

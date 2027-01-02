@@ -47,7 +47,7 @@ private fun <T> pages(next: (T?) -> List<T>) = sequence {
     }
 }
 
-// V1 uses big-endian fixed-width numbers. Field order is independent of Room column order.
+// The latest wire format is also the canonical representation for comparison.
 internal fun JournalDao.snapshot(output: OutputStream): Snapshot {
     val counts = countsForBackup()
     val hash = MessageDigest.getInstance("SHA-256")
@@ -66,6 +66,7 @@ internal fun JournalDao.snapshot(output: OutputStream): Snapshot {
             writeLong(e.revision)
             writeLong(e.createdAt)
             writeLong(e.updatedAt)
+            writeBoolean(e.favorite)
         }
         for (m in pages<Mood> { moodsAfter(it?.entryId.orEmpty(), it?.position ?: -1) }) {
             text(m.entryId)
@@ -126,16 +127,26 @@ private fun DataInputStream.minute() = text(5).also {
 private fun DataInputStream.symbol() = text(256).also { require(it.isNotBlank()) }
 
 // The first pass has no target. The second runs entirely inside the activation transaction.
-internal fun readPayload(input: InputStream, target: JournalDao? = null): Snapshot {
+internal fun readPayload(input: InputStream, version: Int, target: JournalDao? = null): Snapshot {
+    if (version !in 1..ARCHIVE_VERSION) throw UnsupportedArchive()
     val hash = MessageDigest.getInstance("SHA-256")
-    with(DataInputStream(DigestInputStream(input, hash).buffered())) {
+    // Buffer below the digest so read-ahead cannot hash fields beyond a missing v1 flag.
+    with(DataInputStream(DigestInputStream(input.buffered(), hash))) {
         val counts = BackupCounts(readInt(), readInt(), readInt(), readInt())
         val revisions = mutableMapOf<String, Long>()
         var previous = ""
         repeat(counts.entries) {
             val id = nextId(previous)
             previous = id
-            val e = Entry(id, day(), minute(), optional(256), text(), text(), readLong(), readLong(), readLong())
+            val e = Entry(
+                id, day(), minute(), optional(256), text(), text(), readLong(), readLong(), readLong(),
+                favorite = if (version == 1) {
+                    hash.update(0.toByte())
+                    false
+                } else {
+                    readUnsignedByte().also { require(it in 0..1) } == 1
+                },
+            )
             require(e.revision in 1 until Long.MAX_VALUE)
             revisions[id] = e.revision
             target?.insertEntry(e)

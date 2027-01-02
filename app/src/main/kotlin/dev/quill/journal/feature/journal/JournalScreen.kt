@@ -188,8 +188,14 @@ private fun JournalMonths(month: YearMonth, navigate: (YearMonth?) -> Unit) {
 @Composable
 fun EntryRow(entry: Summary, onRead: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().clickable { onRead(entry.id) }.padding(vertical = 14.dp)) {
-        Text(entry.minute, style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(entry.minute, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (entry.favorite) {
+                Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.favorite),
+                    modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
         if (entry.title.isNotBlank()) {
             Text(entry.title, style = MaterialTheme.typography.titleLarge,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)

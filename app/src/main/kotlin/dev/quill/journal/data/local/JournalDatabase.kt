@@ -19,6 +19,7 @@ data class Entry(
     val revision: Long,
     val createdAt: Long,
     val updatedAt: Long,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
 )
 
 @Entity(
@@ -61,6 +62,8 @@ class MoodListConverter {
     }
 }
 
+data class SavedEntry(val content: Draft, val favorite: Boolean)
+
 data class Summary(
     val id: String,
     val day: String,
@@ -68,6 +71,7 @@ data class Summary(
     val title: String,
     val excerpt: String,
     @Relation(parentColumn = "id", entityColumn = "entryId") val moodRows: List<Mood>,
+    val favorite: Boolean = false,
 ) {
     val moods get() = moodRows.sortedBy { it.position }.map { it.symbol }
 }
@@ -94,8 +98,8 @@ data class DailyOrigin(
 
 @Database(
     entities = [Entry::class, Mood::class, Draft::class, DailyOrigin::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
     exportSchema = true,
 )
 @TypeConverters(MoodListConverter::class)

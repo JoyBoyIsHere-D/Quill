@@ -1,12 +1,12 @@
 # Quill
 
-Quill is an offline-first Android journal. Write and edit entries, resume drafts, browse by date, search your journal and explore writing and mood patterns. Open Settings from the top bar for appearance and screen lock authentication.
+Quill is an offline-first Android journal. Write and edit entries, resume drafts, browse by date, search your journal and explore writing and mood patterns. Open Settings from the top bar for appearance, screen lock authentication and [backup and restore](BACKUP.md).
 
 | Tab | What you can do |
 |---|---|
-| Journal | Read entries by month, resume drafts and start a new entry. |
+| Journal | Read entries by month, mark favorites, resume drafts and start a new entry. |
 | Calendar | Find days with entries and write for a selected date. |
-| Search | Combine a phrase, date range and mood across all saved entries. |
+| Search | Combine favorites, a phrase, a date range and a mood across saved entries. |
 | Stats | Compare years and months, then open the entries behind a month or mood. |
 
 **Use synthetic data on isolated emulators for development.** The database is encrypted. Automatic locking on backgrounding is still pending. Uninstalling Quill, clearing its storage or losing its device key can make entries unrecoverable. Keep a verified backup and its passphrase safe.
@@ -26,6 +26,10 @@ In Journal, tap the month heading to choose a month and year. Use the arrows to 
 Calendar marks a single entry with a dot and multiple entries with a count. Select a day to see its entries in time order. On narrow screens and at large font sizes, a list shows the dates and counts.
 
 ## Search and explore
+
+Open a saved entry and tap the **Favorite** star to add or remove it. A filled star appears beside the time in Journal, Calendar and Search. Choose **Undo** to reverse the change. If the change fails, the star keeps its previous state and you can choose **Retry**. Favorites survive edits. Saving a copy creates a separate, unstarred entry.
+
+In Search, select **Favorites** to see only starred entries. Select it again to keep your other filters and include all matching entries. Removing a star while reading keeps the entry open until you close it.
 
 **Search** covers saved entries across the whole journal. Type a literal phrase from a title or body. Matching ignores case. Open **Filters** to choose a start date, an end date, a mood or **No mood**. Both dates are inclusive. Set them to the same day to search one date. **Reset** on the results screen clears the phrase and filters.
 
@@ -59,14 +63,24 @@ The release application ID is `dev.quill.journal`. Debug builds use a separate `
 
 ## Storage and recovery
 
-Quill stores entries, ordered moods and drafts in an encrypted Room database. The debug build includes a limited USB import path for a specific DailyLife export format. The desktop provisioning tools are separate from this Android project. There is no general file importer yet.
+Quill stores entries, ordered moods and drafts in an encrypted Room database. The debug build includes a limited USB import path for a specific DailyLife export format. The desktop provisioning tools are separate from this Android project. Keep the original export and any separate media.
 
-In Quill 0.4.0, open **Settings → Backup and restore** to create an encrypted `.quill` file, compare a backup with your journal or restore to an empty installation. Keep your passphrase separate from the file. Quill cannot recover a forgotten passphrase. The same screen offers optional scheduled backups, reminders, plaintext TXT and JSON exports and review of converted DailyLife v1 files. See the [recovery guide and archive format](BACKUP.md) before transferring a journal.
+Open **Settings → Backup and restore** to create an encrypted `.quill` file, compare a backup with your journal or restore to an empty installation. Keep your passphrase separate from the file. Quill cannot recover a forgotten passphrase. The same screen offers optional scheduled backups, reminders, plaintext TXT and JSON exports and review of converted DailyLife v1 files. See the [recovery guide and archive format](BACKUP.md) before transferring a journal.
+
+Builds with Favorites write archive v2 and can restore v1 backups. Earlier builds can only read v1. Keep your previous verified backup when upgrading.
 
 With **Settings → Screen lock authentication** enabled, unlock the device shortly before launching Quill. To change this setting, unlock with your device credential and try again if prompted. Quill changes how the database key is protected in Android Keystore. It leaves the device screen lock and database encryption intact. With authentication off, anyone using your unlocked device can open the journal.
 
 The database stays open while the app process is running. Switching away from Quill does not lock the journal. Keep independent copies of anything you need to recover.
 
+## Check your first backup
+
+1. Close the editor and resolve any draft save error. In **Settings → Backup and restore**, select **Create backup** and choose a new file.
+2. Wait for **Backup saved and verified**. Keep the file somewhere you can reach if you lose the device. Keep the passphrase separately.
+3. Before editing again, select **Compare with journal** and open the copy you intend to keep. A match verifies the saved records, drafts and import history. Recheck after moving the file.
+
+Use an empty installation for restoration. Never clear your journal to test a backup. TXT and JSON exports are readable without a passphrase and cannot restore the journal.
+
 ## Planned work
 
-Later milestones cover automatic locking, favorites, tags, recoverable deletion, richer statistics and encrypted attachments. The USB import cannot recover changes made in Quill. Keep an encrypted Quill backup for recovery.
+The next focus is the Journal and reader interface, tags and recoverable deletion. Later work covers writing preferences, memories, richer statistics and encrypted attachments. After the main features and UI are complete, the final development phase will focus on biometric unlock and automatic locking before the stable release.

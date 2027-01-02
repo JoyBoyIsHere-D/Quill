@@ -9,6 +9,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import dev.quill.journal.data.local.EncryptedStorage
+import dev.quill.journal.feature.journal.JournalViewModel
 import dev.quill.journal.feature.settings.BackupAction
 import dev.quill.journal.feature.settings.BackupViewModel
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -48,6 +51,72 @@ class QuillAppTest {
     private fun openDiscardDialog() {
         app.onNodeWithText("Discard draft").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Keep draft")
+    }
+
+    @Test
+    fun favoriteSurvivesEditingAndCanBeUndoneFromFilteredResults() {
+        val term = UUID.randomUUID().toString().take(10)
+        awaitText("New entry")
+        app.onNodeWithText("New entry").performClick()
+        app.onNodeWithContentDescription("Title (optional)").performTextInput(term)
+        app.onNodeWithText("Save").performClick()
+        // Drafts can fill the whole first Journal viewport on small screens.
+        awaitText("Search")
+        app.onNodeWithText("Search").performClick()
+        app.onNodeWithText("Search titles and text").performTextInput(term)
+        app.onNodeWithText("Search titles and text").performImeAction()
+        val row = hasText(term) and hasClickAction() and !hasSetTextAction()
+        app.waitUntil(15000) { app.onAllNodes(row).fetchSemanticsNodes().size == 1 }
+        app.onNode(row).performClick()
+        awaitText("Edit")
+        val star = app.onNodeWithContentDescription("Favorite")
+        star.assertIsOff()
+        // Reject this row's first write on the synthetic test installation.
+        val id = app.runOnIdle {
+            ViewModelProvider(app.activity)[JournalViewModel::class.java].state.value.reader!!.content.entryId!!
+        }
+        val db = EncryptedStorage(app.activity.applicationContext).connectedDatabase()
+        try {
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("CREATE TRIGGER fail_star BEFORE UPDATE OF favorite ON entry " +
+                "WHEN OLD.id = '${UUID.fromString(id)}' BEGIN SELECT RAISE(ABORT, 'test'); END")
+            try {
+                star.performClick()
+                awaitText("Couldn’t update favorite")
+                star.assertIsOff()
+            } finally {
+                sql.execSQL("DROP TRIGGER fail_star")
+            }
+        } finally {
+            db.close()
+        }
+        app.onNodeWithText("Retry").performClick()
+        awaitText("Added to favorites")
+        star.assertIsOn()
+        app.activityRule.scenario.recreate()
+        star.assertIsOn()
+        app.onNodeWithText("Edit").performClick()
+        star.assertDoesNotExist()
+        app.onNodeWithContentDescription("Entry text").performTextInput("Updated")
+        app.onNodeWithText("Save").performClick()
+        awaitText("Favorites")
+        app.onNodeWithText("Favorites").performClick()
+        awaitText("1 entry")
+        app.onNodeWithText("Favorites").assertIsSelected()
+        app.onNode(row).performClick()
+        awaitText("Edit")
+        star.assertIsOn().performClick()
+        awaitText("Removed from favorites")
+        star.assertIsOff()
+        app.onNodeWithText("Undo").performClick()
+        awaitText("Added to favorites")
+        star.assertIsOn().performClick()
+        awaitText("Removed from favorites")
+        app.onNodeWithText("Close").performClick()
+        awaitText("Clear Favorites filter")
+        app.onNodeWithText("Clear Favorites filter").performClick()
+        awaitText("1 entry")
+        app.onNode(row).assertExists()
     }
 
     @Test

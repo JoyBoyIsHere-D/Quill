@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.quill.journal.data.local.Draft
 import dev.quill.journal.data.local.RevisionConflict
+import dev.quill.journal.data.local.SavedEntry
 import dev.quill.journal.data.repository.JournalIndex
 import dev.quill.journal.data.repository.Browse
 import dev.quill.journal.data.repository.Search
@@ -21,10 +22,13 @@ enum class DraftStatus { NEW, PENDING, STORED, FAILED, CONFLICT }
 
 data class EditorState(val draft: Draft, val status: DraftStatus = DraftStatus.NEW)
 
+enum class FavoriteNotice { CHANGED, FAILED }
+
 data class JournalState(
     val search: Search = Search(),
     val index: JournalIndex? = null,
-    val reader: Draft? = null,
+    val reader: SavedEntry? = null,
+    val favoriteNotice: FavoriteNotice? = null,
     val editor: EditorState? = null,
     val busy: Boolean = false,
     val unavailable: Boolean = false,
@@ -81,7 +85,7 @@ class JournalViewModel @Inject constructor(private val repository: JournalReposi
 
     private fun runAction(block: suspend () -> Unit) {
         if (current.value.busy) return
-        current.update { it.copy(busy = true, failed = false) }
+        current.update { it.copy(busy = true, failed = false, favoriteNotice = null) }
         viewModelScope.launch {
             try {
                 block()
@@ -107,11 +111,26 @@ class JournalViewModel @Inject constructor(private val repository: JournalReposi
     }
 
     fun closeReader() {
-        if (!current.value.busy) current.update { it.copy(reader = null, failed = false) }
+        if (!current.value.busy) current.update { it.copy(reader = null, favoriteNotice = null, failed = false) }
+    }
+
+    fun setFavorite(saved: SavedEntry, value: Boolean) {
+        if (current.value.reader !== saved || current.value.editor != null) return
+        runAction {
+            try {
+                repository.setFavorite(checkNotNull(saved.content.entryId), value)
+                current.update {
+                    it.copy(reader = saved.copy(favorite = value), favoriteNotice = FavoriteNotice.CHANGED)
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                current.update { it.copy(favoriteNotice = FavoriteNotice.FAILED) }
+            }
+        }
     }
 
     fun edit() = runAction {
-        val saved = checkNotNull(current.value.reader)
+        val saved = checkNotNull(current.value.reader).content
         val pending = repository.edit(saved)
         val editor = if (pending != null) EditorState(pending, DraftStatus.STORED) else EditorState(saved)
         current.update { it.copy(editor = editor) }

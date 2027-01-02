@@ -11,6 +11,7 @@ class PayloadTest {
 
     private fun payload(
         entries: Int = 1, parent: String = id, position: Int = 0, day: String = "2024-02-29",
+        favorite: Int? = null,
     ): ByteArray = ByteArrayOutputStream().also {
         with(DataOutputStream(it)) {
             fun text(s: String) {
@@ -32,6 +33,7 @@ class PayloadTest {
                 writeLong(3)
                 writeLong(101)
                 writeLong(102)
+                if (favorite != null) writeByte(favorite)
             }
             text(parent)
             writeInt(position)
@@ -42,15 +44,27 @@ class PayloadTest {
     @Test
     fun requiresCompleteCanonicalSections() {
         val data = payload()
-        assertEquals(BackupCounts(1, 1, 0, 0), readPayload(data.inputStream()).counts)
+        assertEquals(BackupCounts(1, 1, 0, 0), readPayload(data.inputStream(), 1).counts)
         for (bad in listOf(
             payload(entries = 2), payload(parent = UUID.randomUUID().toString()), payload(position = 1),
             payload(day = "2023-02-29"), data + 0, data.copyOf(data.size - 1),
             data.clone().apply { this[0] = 127 }, data.clone().apply { this[16] = 127 },
             data.clone().apply { this[lastIndex] = -1 },
         )) {
-            assertThrows(Exception::class.java) { readPayload(bad.inputStream()) }
+            assertThrows(Exception::class.java) { readPayload(bad.inputStream(), 1) }
         }
+    }
+
+    @Test
+    fun legacySnapshotsMatchOnlyUnstarredEntries() {
+        val old = readPayload(payload().inputStream(), 1)
+        fun current(value: Int) = readPayload(payload(favorite = value).inputStream(), 2)
+        assertTrue(old.matches(current(0)))
+        assertFalse(old.matches(current(1)))
+        assertThrows(IllegalArgumentException::class.java) { current(2) }
+        assertThrows(IllegalArgumentException::class.java) { current(255) }
+        assertThrows(Exception::class.java) { readPayload(payload().inputStream(), 2) }
+        assertThrows(UnsupportedArchive::class.java) { readPayload(payload().inputStream(), 3) }
     }
 
     @Test

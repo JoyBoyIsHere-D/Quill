@@ -21,7 +21,7 @@
     <string name="automatic_disable">Turn off automatic backups</string>
     <string name="automatic_failed">The last scheduled backup failed. Unlock your device, check storage and folder access, then create a manual backup.</string>
     <string name="export_heading">Export saved entries</string>
-    <string name="export_detail">Plaintext exports include current entries and ordered moods. Drafts and original import records are excluded. Use a .quill backup for recovery.</string>
+    <string name="export_detail">Plaintext exports include saved entries and ordered moods. Only JSON includes favorite status. Drafts and original import records are excluded. Use a .quill backup for recovery.</string>
     <string name="export_format">Export %1$s</string>
     <string name="export_warning">Export without encryption?</string>
     <string name="export_risk">Anyone with access to this file can read your journal. The selected provider may upload it. Even a cancelled export can leave a readable partial file.</string>
@@ -41,7 +41,7 @@
     <string name="daily_error">Unable to import. Check that this is a complete DailyLife v1 conversion up to 16 MiB and that the journal has not changed.</string>
     <string name="backup_last">Last verified backup on this device · %1$s</string>
     <string name="backup_never">No verified backup on this device yet.</string>
-    <string name="backup_detail">Save entries, moods, drafts and import history in an encrypted .quill file. Choose a new location you can access on another device. Keep your previous backup.</string>
+    <string name="backup_detail">Save entries, favorites, moods, drafts and import history in an encrypted .quill file. Choose a new location you can access on another device. Keep your previous backup.</string>
     <string name="backup_create">Create backup</string>
     <string name="backup_restore">Open backup to restore</string>
     <string name="backup_compare">Compare with journal</string>
@@ -103,6 +103,15 @@
     <string name="today_label">Today, %1$s</string>
     <string name="new_entry">New entry</string>
     <string name="entry">Entry</string>
+    <string name="favorite">Favorite</string>
+    <string name="favorites">Favorites</string>
+    <string name="favorite_added">Added to favorites</string>
+    <string name="favorite_removed">Removed from favorites</string>
+    <string name="favorite_failed">Couldn’t update favorite</string>
+    <string name="undo">Undo</string>
+    <string name="no_favorites">No favorites yet</string>
+    <string name="favorite_hint">Open a saved entry and tap the star.</string>
+    <string name="clear_favorites_filter">Clear Favorites filter</string>
     <string name="title_hint">Title (optional)</string>
     <string name="body_hint">What’s on your mind?</string>
     <string name="body_label">Entry text</string>

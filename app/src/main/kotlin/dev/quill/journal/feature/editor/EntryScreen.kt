@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -22,6 +23,7 @@ import dev.quill.journal.R
 import dev.quill.journal.data.local.Draft
 import dev.quill.journal.feature.calendar.DateChooser
 import dev.quill.journal.feature.journal.DraftStatus
+import dev.quill.journal.feature.journal.FavoriteNotice
 import dev.quill.journal.feature.journal.JournalState
 import dev.quill.journal.feature.journal.JournalViewModel
 import java.time.LocalDate
@@ -32,7 +34,8 @@ import java.time.format.FormatStyle
 @Composable
 fun EntryScreen(state: JournalState, journal: JournalViewModel) {
     val editor = state.editor
-    val draft = editor?.draft ?: state.reader ?: return
+    val reader = state.reader
+    val draft = editor?.draft ?: reader?.content ?: return
     val editing = editor != null
     val hasDraft = state.index?.drafts?.any { it.entryId == draft.entryId } == true
     val close = if (editing) journal::closeEditor else journal::closeReader
@@ -40,27 +43,62 @@ fun EntryScreen(state: JournalState, journal: JournalViewModel) {
     BackHandler { if (!state.busy) close() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = close, enabled = !state.busy) { Text(stringResource(R.string.close)) }
             val label = when (editor?.status) {
                 DraftStatus.PENDING -> R.string.saving
                 DraftStatus.STORED -> R.string.stored
                 else -> if (draft.entryId == null) R.string.new_entry else R.string.entry
             }
-            Text(stringResource(label), Modifier.weight(1f).padding(horizontal = 8.dp),
+            Text(stringResource(label), Modifier.weight(1f).widthIn(min = 52.dp).padding(horizontal = 8.dp),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (editing) {
                 Button(onClick = journal::save, enabled = !state.busy && draft.hasContent) {
                     Text(stringResource(if (editor.status == DraftStatus.CONFLICT) R.string.save_copy else R.string.save))
                 }
-            } else {
+            } else if (reader != null) {
+                IconToggleButton(
+                    checked = reader.favorite,
+                    onCheckedChange = { journal.setFavorite(reader, it) },
+                    enabled = !state.busy,
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.iconToggleButtonColors(
+                        checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                ) {
+                    Icon(
+                        painterResource(if (reader.favorite) R.drawable.ic_star_filled else R.drawable.ic_star),
+                        stringResource(R.string.favorite),
+                    )
+                }
                 Button(onClick = journal::edit, enabled = !state.busy) {
                     Text(stringResource(if (hasDraft) R.string.resume_edit else R.string.edit))
                 }
             }
         }
         HorizontalDivider()
+        if (!editing && reader != null) {
+            val messages = remember { SnackbarHostState() }
+            val notice = state.favoriteNotice
+            val failed = notice == FavoriteNotice.FAILED
+            val message = stringResource(when {
+                failed -> R.string.favorite_failed
+                reader.favorite -> R.string.favorite_added
+                else -> R.string.favorite_removed
+            })
+            val action = stringResource(if (failed) R.string.retry else R.string.undo)
+            LaunchedEffect(reader, notice) {
+                if (notice == null) return@LaunchedEffect
+                val result = messages.showSnackbar(message, action, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) {
+                    // A failure leaves the previous value in place. Undo reverses a committed change.
+                    journal.setFavorite(reader, !reader.favorite)
+                }
+            }
+            SnackbarHost(messages)
+        }
         val warning = when {
             editor?.status == DraftStatus.CONFLICT -> R.string.conflict
             editor?.status == DraftStatus.FAILED -> R.string.save_failed

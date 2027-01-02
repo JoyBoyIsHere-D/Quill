@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -48,7 +49,20 @@ fun SearchScreen(
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            FilterChip(
+                selected = filters.favoritesOnly,
+                onClick = {
+                    focus.clearFocus()
+                    onChange(filters.copy(favoritesOnly = !filters.favoritesOnly))
+                },
+                leadingIcon = {
+                    Icon(painterResource(if (filters.favoritesOnly) R.drawable.ic_star_filled else R.drawable.ic_star),
+                        null, Modifier.size(18.dp))
+                },
+                label = { Text(stringResource(R.string.favorites)) },
+            )
             TextButton(onClick = { focus.clearFocus(); dialog = true }, enabled = index != null) {
                 Text(stringResource(R.string.filters))
             }
@@ -73,7 +87,19 @@ fun SearchScreen(
             }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
                 if (index.entries.isEmpty()) item {
-                    Text(stringResource(R.string.no_results), Modifier.padding(vertical = 24.dp))
+                    Column(Modifier.padding(vertical = 24.dp)) {
+                        if (filters.favoritesOnly && !index.hasFavorites) {
+                            Text(stringResource(R.string.no_favorites), style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.favorite_hint))
+                        } else {
+                            Text(stringResource(R.string.no_results))
+                        }
+                        if (filters.favoritesOnly) {
+                            TextButton(onClick = { onChange(filters.copy(favoritesOnly = false)) }) {
+                                Text(stringResource(R.string.clear_favorites_filter))
+                            }
+                        }
+                    }
                 }
                 items(index.entries, key = { it.id }) { entry ->
                     Text(entry.day, Modifier.padding(top = 14.dp), color = MaterialTheme.colorScheme.primary,
